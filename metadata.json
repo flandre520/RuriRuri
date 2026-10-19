@@ -1,0 +1,6 @@
+{
+  "name": "RuriRuri",
+  "description": "专为高效整理与快速发送打造的现代桌面表情包管理器，支持智能标签搜索、多级分类、高颜值瀑布流预览与即时快捷复制。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
