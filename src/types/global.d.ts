@@ -1,5 +1,6 @@
 import type { MemeItem, CategoryItem, MemeType } from './meme';
 import type {
+  AnalyzeLibraryImageInput,
   AnalyzeStagedInput,
   SaveTaggerSettingsInput,
   TaggerSettings,
@@ -42,6 +43,7 @@ export interface MemeAPI {
   saveTaggerSettings: (input: SaveTaggerSettingsInput) => Promise<TaggerSettings>;
   testTaggerProvider: (input: SaveTaggerSettingsInput) => Promise<TaggerTestResult>;
   analyzeStagedImages: (input: AnalyzeStagedInput) => Promise<TagSuggestionResult[]>;
+  analyzeLibraryImage: (input: AnalyzeLibraryImageInput) => Promise<TagSuggestionResult>;
   minimizeWindow: () => void;
   toggleMaximizeWindow: () => void;
   closeWindow: () => void;

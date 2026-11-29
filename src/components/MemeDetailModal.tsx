@@ -1,21 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   Copy,
   Check,
-  Star,
-  Download,
   Trash2,
-  Tag,
-  Folder,
-  Calendar,
-  Flame,
-  FileText,
-  Plus,
+  Loader2,
   Share2,
+  Sparkles,
 } from 'lucide-react';
-import { MemeItem, CategoryItem } from '../types/meme';
+import { buildTaggerVocabulary, type TaggerSettings, type TagSuggestionResult } from '../../shared/tagger';
+import { createAnalysisThumbnailDataUrl, imageUrl } from '../lib/storage';
+import type { CategoryItem, MemeEdit, MemeItem } from '../types/meme';
 import { MemeArt } from './MemeArt';
+import { TagInputWithSuggestions } from './TagInputWithSuggestions';
 
 interface MemeDetailModalProps {
   meme: MemeItem;
@@ -24,7 +21,7 @@ interface MemeDetailModalProps {
   tagFrequency: Map<string, number>;
   tagCooccurrence: Map<string, Map<string, number>>;
   onClose: () => void;
-  onUpdateMeme: (updated: MemeItem) => void;
+  onUpdateMeme: (edit: MemeEdit) => void;
   onDeleteMeme: (id: string) => void;
   onCopyMeme: (meme: MemeItem, sourceEl?: HTMLElement | null) => void;
   isCopied: boolean;
@@ -43,19 +40,63 @@ export const MemeDetailModal: React.FC<MemeDetailModalProps> = ({
   isCopied,
 }) => {
   const [title, setTitle] = useState(meme.title);
-  const [category, setCategory] = useState(meme.category);
-  const [tags, setTags] = useState<string[]>(meme.tags);
   const [newTagInput, setNewTagInput] = useState('');
   const [caption, setCaption] = useState(meme.caption || '');
   const [bgMode, setBgMode] = useState<'transparent' | 'warm' | 'teal'>('warm');
   const [markdownCopied, setMarkdownCopied] = useState(false);
+  const [taggerSettings, setTaggerSettings] = useState<TaggerSettings | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState<TagSuggestionResult | null>(null);
+  const { imageFile, tags } = meme;
+
+  useEffect(() => {
+    if (!imageFile || !window.memeAPI) return;
+    let active = true;
+    void window.memeAPI.getTaggerSettings().catch(() => null).then((settings) => {
+      if (active) setTaggerSettings(settings);
+    });
+    return () => {
+      active = false;
+    };
+  }, [imageFile]);
+
+  const handleAnalyze = async () => {
+    const api = window.memeAPI;
+    if (!imageFile || !api || !taggerSettings?.enabled || isAnalyzing) return;
+
+    setIsAnalyzing(true);
+    setAnalysisResult(null);
+    try {
+      const imageDataUrl = await createAnalysisThumbnailDataUrl(imageUrl(imageFile)).catch(() => undefined);
+      const result = await api.analyzeLibraryImage({
+        fileName: imageFile,
+        imageDataUrl,
+        vocabulary: buildTaggerVocabulary(taggerSettings.vocabulary, allTags),
+      });
+      setAnalysisResult(result);
+    } catch (error) {
+      setAnalysisResult({
+        fileName: imageFile,
+        status: 'error',
+        tags: [],
+        error: error instanceof Error ? error.message : '识别失败',
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const selectedTags = useMemo(() => new Set(tags.map((tag) => tag.toLowerCase())), [tags]);
+  const aiSuggestions = analysisResult?.status === 'ready' ? analysisResult : null;
+  const aiTitle = aiSuggestions?.title;
+  const AnalysisIcon = isAnalyzing ? Loader2 : Sparkles;
 
   // Similarity-based tag recommendations:
   // co-occurrence with the meme's current tags + title substring hit,
   // with overall popularity as a gentle tiebreaker / cold-start fallback.
   const suggestedTags = useMemo(() => {
     return allTags
-      .filter((t) => !tags.includes(t))
+      .filter((t) => !selectedTags.has(t.toLowerCase()))
       .map((t) => {
         let score = 0;
         tags.forEach((s) => {
@@ -68,39 +109,29 @@ export const MemeDetailModal: React.FC<MemeDetailModalProps> = ({
       .sort((a, b) => b.score - a.score)
       .slice(0, 6)
       .map((x) => x.tag);
-  }, [allTags, tags, title, tagCooccurrence, tagFrequency]);
+  }, [allTags, selectedTags, tags, title, tagCooccurrence, tagFrequency]);
 
   const handleAddTag = (tagToAdd: string) => {
-    const clean = tagToAdd.trim().replace(/^#/, '');
-    if (clean && !tags.includes(clean)) {
-      const nextTags = [...tags, clean];
-      setTags(nextTags);
-      onUpdateMeme({ ...meme, tags: nextTags });
-      setNewTagInput('');
+    const clean = tagToAdd.trim().replace(/^#+/, '').trim();
+    if (clean && !selectedTags.has(clean.toLowerCase())) {
+      onUpdateMeme({ tags: [...tags, clean] });
     }
   };
 
   const handleRemoveTag = (tagToRemove: string) => {
-    const nextTags = tags.filter((t) => t !== tagToRemove);
-    setTags(nextTags);
-    onUpdateMeme({ ...meme, tags: nextTags });
+    onUpdateMeme({ tags: tags.filter((tag) => tag !== tagToRemove) });
   };
 
   const handleTitleBlur = () => {
     if (title.trim() && title !== meme.title) {
-      onUpdateMeme({ ...meme, title: title.trim() });
+      onUpdateMeme({ title: title.trim() });
     }
   };
 
   const handleCaptionBlur = () => {
     if (caption !== meme.caption) {
-      onUpdateMeme({ ...meme, caption: caption.trim() });
+      onUpdateMeme({ caption: caption.trim() });
     }
-  };
-
-  const handleCategoryChange = (newCat: string) => {
-    setCategory(newCat);
-    onUpdateMeme({ ...meme, category: newCat });
   };
 
   const handleCopyMarkdown = () => {
@@ -214,6 +245,64 @@ export const MemeDetailModal: React.FC<MemeDetailModalProps> = ({
         {/* Right Side: Metadata, Categorization & Tag Editor */}
         <div className="w-full md:w-1/2 p-6 flex flex-col justify-between overflow-y-auto space-y-4">
           <div className="space-y-4">
+            {imageFile && taggerSettings?.enabled && (
+              <section className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => void handleAnalyze()}
+                  disabled={isAnalyzing}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60"
+                >
+                  <AnalysisIcon className={`h-3.5 w-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
+                  {isAnalyzing ? '识别中…' : analysisResult?.status === 'error' ? '重试 AI 识别' : 'AI 识别'}
+                </button>
+                <div aria-live="polite">
+                  {analysisResult?.status === 'error' && (
+                    <p className="break-words text-xs text-rose-600">{analysisResult.error || '识别失败'}</p>
+                  )}
+                  {aiSuggestions && (
+                    <div className="space-y-2 rounded-md border border-stone-200 bg-stone-50 p-2.5">
+                      {aiTitle && (
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <p className="min-w-0 break-words text-stone-700">建议名称「{aiTitle}」</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTitle(aiTitle);
+                              onUpdateMeme({ title: aiTitle });
+                            }}
+                            disabled={meme.title === aiTitle}
+                            className="shrink-0 rounded bg-white px-2 py-1 font-medium text-teal-700 ring-1 ring-stone-200 hover:bg-teal-50 disabled:text-stone-400"
+                          >
+                            {meme.title === aiTitle ? '已采用' : '采用'}
+                          </button>
+                        </div>
+                      )}
+                      {aiSuggestions.tags.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="text-stone-500">AI 建议标签</span>
+                          {aiSuggestions.tags.map(({ tag }) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => handleAddTag(tag)}
+                              disabled={selectedTags.has(tag.toLowerCase())}
+                              className="rounded border border-teal-200 bg-white px-1.5 py-0.5 text-teal-700 hover:bg-teal-50 disabled:border-stone-200 disabled:text-stone-400"
+                            >
+                              #{tag}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {!aiTitle && aiSuggestions.tags.length === 0 && (
+                        <p className="text-xs text-stone-500">未识别到可用的名称或标签。</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
             {/* Title & Caption */}
             <div>
               <label className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider block mb-1">
@@ -248,8 +337,8 @@ export const MemeDetailModal: React.FC<MemeDetailModalProps> = ({
                 所属分类
               </label>
               <select
-                value={category}
-                onChange={(e) => handleCategoryChange(e.target.value)}
+                value={meme.category}
+                onChange={(e) => onUpdateMeme({ category: e.target.value })}
                 className="w-full px-2.5 py-1.5 text-xs font-medium text-stone-700 bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-500 cursor-pointer"
               >
                 {categories.map((c) => (
@@ -287,27 +376,18 @@ export const MemeDetailModal: React.FC<MemeDetailModalProps> = ({
               </div>
 
               {/* Add Tag Input */}
-              <div className="flex gap-1.5 mb-2">
-                <input
-                  type="text"
+              <div className="mb-2">
+                <TagInputWithSuggestions
                   value={newTagInput}
-                  onChange={(e) => setNewTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddTag(newTagInput);
-                    }
+                  onValueChange={setNewTagInput}
+                  onAdd={(tag) => {
+                    handleAddTag(tag);
+                    setNewTagInput('');
                   }}
-                  placeholder="输入新标签后回车..."
-                  className="flex-1 px-2.5 py-1 text-xs bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:bg-white focus:border-teal-500 text-stone-700"
+                  selectedTags={tags}
+                  candidates={allTags}
+                  placeholder="搜索或输入新标签…"
                 />
-                <button
-                  type="button"
-                  onClick={() => handleAddTag(newTagInput)}
-                  className="px-2.5 py-1 bg-stone-100 hover:bg-teal-50 text-stone-700 hover:text-teal-700 text-xs font-medium rounded-md border border-stone-200"
-                >
-                  添加
-                </button>
               </div>
 
               {/* Tag suggestions */}

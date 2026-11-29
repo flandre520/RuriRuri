@@ -17,6 +17,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { writeFilePaths } from 'electron-clipboard-ex';
 import {
+  analyzeLibraryImage,
   analyzeStagedImages,
   getTaggerSettings,
   initTagger,
@@ -30,7 +31,11 @@ import {
   initImageIndex,
   removeImportedImage,
 } from './imageIndex';
-import type { AnalyzeStagedInput, SaveTaggerSettingsInput } from '../../shared/tagger';
+import type {
+  AnalyzeLibraryImageInput,
+  AnalyzeStagedInput,
+  SaveTaggerSettingsInput,
+} from '../../shared/tagger';
 
 const execFileAsync = promisify(execFile);
 
@@ -301,6 +306,9 @@ function registerIpc() {
   );
   ipcMain.handle('tagger:analyzeStaged', (_event, input: AnalyzeStagedInput) =>
     analyzeStagedImages(input),
+  );
+  ipcMain.handle('tagger:analyzeLibraryImage', (_event, input: AnalyzeLibraryImageInput) =>
+    analyzeLibraryImage(input, memesDir),
   );
   ipcMain.on('window:minimize', () => mainWindow?.minimize());
   ipcMain.on('window:toggle-maximize', () => {

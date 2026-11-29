@@ -23,6 +23,8 @@ export interface MemeItem {
   imageFile?: string;
 }
 
+export type MemeEdit = Partial<Pick<MemeItem, 'title' | 'category' | 'tags' | 'caption'>>;
+
 export interface CategoryItem {
   id: string;
   name: string;

@@ -44,14 +44,25 @@ export interface TagSuggestionResult {
   error?: string
 }
 
-export interface AnalyzeStagedImageInput {
+export interface AnalyzeImageInput {
   fileName: string
   imageDataUrl?: string
 }
 
 export interface AnalyzeStagedInput {
-  images: AnalyzeStagedImageInput[]
+  images: AnalyzeImageInput[]
   vocabulary: string[]
+}
+
+export interface AnalyzeLibraryImageInput extends AnalyzeImageInput {
+  vocabulary: string[]
+}
+
+export function buildTaggerVocabulary(configuredTags: string[], libraryTags: string[]): string[] {
+  const tags = [...configuredTags, ...libraryTags]
+    .map((tag) => tag.trim().replace(/^#+/, '').trim())
+    .filter(Boolean)
+  return Array.from(new Set(tags))
 }
 
 export interface TaggerTestResult {

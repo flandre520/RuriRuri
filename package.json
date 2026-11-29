@@ -1,7 +1,7 @@
 {
   "name": "ruriruri",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "RuriRuri - 现代桌面表情包管理器",
   "main": "out/main/index.js",
   "scripts": {

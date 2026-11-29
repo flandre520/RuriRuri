@@ -4,6 +4,8 @@ import path from 'node:path';
 import {
   DEFAULT_TAGGER_VOCABULARY,
   TAGGER_PROVIDER_PRESETS,
+  type AnalyzeImageInput,
+  type AnalyzeLibraryImageInput,
   type AnalyzeStagedInput,
   type SaveTaggerSettingsInput,
   type SuggestedTag,
@@ -429,17 +431,19 @@ function createVisionJpeg(filePath: string) {
 }
 
 async function analyzeOne(
-  imageInput: AnalyzeStagedInput['images'][number],
+  imageInput: AnalyzeImageInput,
   vocabulary: string[],
+  sourceDirectory: string,
 ): Promise<TagSuggestionResult> {
   const { fileName, imageDataUrl } = imageInput
-  const resolved = path.resolve(stagingDirectory, fileName)
-  if (resolved !== stagingDirectory && !resolved.startsWith(stagingDirectory + path.sep)) {
+  const resolved = path.resolve(sourceDirectory, fileName)
+  if (!resolved.startsWith(sourceDirectory + path.sep)) {
     return { fileName, status: 'error', tags: [], error: '非法文件路径' }
   }
 
   try {
     const persisted = await loadPersisted()
+    if (!persisted.enabled) throw new Error('请先在智能标签设置中启用 AI 识别')
     const provider = resolveProvider(persisted, undefined, decryptApiKey(persisted))
     let dataUrl = imageDataUrl
     if (!dataUrl?.startsWith('data:image/jpeg;base64,')) {
@@ -505,7 +509,7 @@ async function analyzeOne(
 }
 
 export async function analyzeStagedImages(input: AnalyzeStagedInput): Promise<TagSuggestionResult[]> {
-  const images = new Map<string, AnalyzeStagedInput['images'][number]>()
+  const images = new Map<string, AnalyzeImageInput>()
   for (const image of input.images ?? []) {
     if (path.isAbsolute(image.fileName) || image.fileName.includes('..')) continue
     if (!images.has(image.fileName)) images.set(image.fileName, image)
@@ -513,7 +517,14 @@ export async function analyzeStagedImages(input: AnalyzeStagedInput): Promise<Ta
   const vocabulary = Array.from(new Set((input.vocabulary ?? []).map(normalizeTag).filter(Boolean)))
   const results: TagSuggestionResult[] = []
   for (const image of images.values()) {
-    results.push(await analyzeOne(image, vocabulary))
+    results.push(await analyzeOne(image, vocabulary, stagingDirectory))
   }
   return results
+}
+
+export function analyzeLibraryImage(
+  input: AnalyzeLibraryImageInput,
+  libraryDirectory: string,
+): Promise<TagSuggestionResult> {
+  return analyzeOne(input, input.vocabulary ?? [], libraryDirectory)
 }

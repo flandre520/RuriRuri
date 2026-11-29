@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { MemeItem, CategoryItem, isSystemCategory } from './types/meme';
+import { MemeItem, CategoryItem, isSystemCategory, type MemeEdit } from './types/meme';
 import { INITIAL_CATEGORIES, INITIAL_MEMES } from './data/mockMemes';
 
 const RECENT_LIMIT = 100;
@@ -91,7 +91,10 @@ export default function App() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Modals & Popups
-  const [inspectingMeme, setInspectingMeme] = useState<MemeItem | null>(null);
+  const [inspectingMemeId, setInspectingMemeId] = useState<string | null>(null);
+  const inspectingMeme = inspectingMemeId
+    ? memes.find((meme) => meme.id === inspectingMemeId)
+    : undefined;
   const [previewingMeme, setPreviewingMeme] = useState<MemeItem | null>(null);
   const [isImportOpen, setIsImportOpen] = useState<boolean>(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
@@ -150,7 +153,7 @@ export default function App() {
         if (searchInput) searchInput.focus();
       } else if (e.key === 'Escape') {
         if (previewingMeme) setPreviewingMeme(null);
-        else if (inspectingMeme) setInspectingMeme(null);
+        else if (inspectingMemeId) setInspectingMemeId(null);
         else if (isSettingsOpen) setIsSettingsOpen(false);
         else if (isImportOpen) setIsImportOpen(false);
         else if (isShortcutsOpen) setIsShortcutsOpen(false);
@@ -162,7 +165,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [inspectingMeme, isImportOpen, isShortcutsOpen, isSettingsOpen, isBatchMode, previewingMeme]);
+  }, [inspectingMemeId, isImportOpen, isShortcutsOpen, isSettingsOpen, isBatchMode, previewingMeme]);
 
   // Compute all unique tags with count
   const allTagsWithCounts = useMemo(() => {
@@ -351,11 +354,8 @@ export default function App() {
   };
 
   // Action: Update Meme
-  const handleUpdateMeme = (updated: MemeItem) => {
-    setMemes((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
-    if (inspectingMeme?.id === updated.id) {
-      setInspectingMeme(updated);
-    }
+  const handleUpdateMeme = (id: string, edit: MemeEdit) => {
+    setMemes((prev) => prev.map((meme) => (meme.id === id ? { ...meme, ...edit } : meme)));
     showToast('表情信息已更新');
   };
 
@@ -548,7 +548,7 @@ export default function App() {
               onCopyMeme={handleCopyMeme}
               copiedId={copiedId}
               onToggleFavorite={handleToggleFavorite}
-              onSelectMeme={(m) => setInspectingMeme(m)}
+              onSelectMeme={(m) => setInspectingMemeId(m.id)}
               onPreviewMeme={(m) => setPreviewingMeme(m)}
               isBatchMode={isBatchMode}
               selectedIds={selectedIds}
@@ -590,13 +590,14 @@ export default function App() {
       {/* Meme Detail Modal */}
       {inspectingMeme && (
         <MemeDetailModal
+          key={inspectingMeme.id}
           meme={inspectingMeme}
           categories={realCategories}
           allTags={uniqueTagsList}
           tagFrequency={tagFrequency}
           tagCooccurrence={tagCooccurrence}
-          onClose={() => setInspectingMeme(null)}
-          onUpdateMeme={handleUpdateMeme}
+          onClose={() => setInspectingMemeId(null)}
+          onUpdateMeme={(edit) => handleUpdateMeme(inspectingMeme.id, edit)}
           onDeleteMeme={handleDeleteMeme}
           onCopyMeme={handleCopyMeme}
           isCopied={copiedId === inspectingMeme.id}

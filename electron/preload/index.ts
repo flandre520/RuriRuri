@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
+  AnalyzeLibraryImageInput,
   AnalyzeStagedInput,
   SaveTaggerSettingsInput,
   TaggerSettings,
@@ -42,6 +43,8 @@ const api = {
   analyzeStagedImages: (
     input: AnalyzeStagedInput,
   ): Promise<TagSuggestionResult[]> => ipcRenderer.invoke('tagger:analyzeStaged', input),
+  analyzeLibraryImage: (input: AnalyzeLibraryImageInput): Promise<TagSuggestionResult> =>
+    ipcRenderer.invoke('tagger:analyzeLibraryImage', input),
   minimizeWindow: (): void => ipcRenderer.send('window:minimize'),
   toggleMaximizeWindow: (): void => ipcRenderer.send('window:toggle-maximize'),
   closeWindow: (): void => ipcRenderer.send('window:close'),

@@ -48,8 +48,7 @@ export function loadImageSize(
   });
 }
 
-export async function createAnalysisThumbnailDataUrl(fileName: string): Promise<string> {
-  const sourceUrl = stagingUrl(fileName);
+export async function createAnalysisThumbnailDataUrl(sourceUrl: string): Promise<string> {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
