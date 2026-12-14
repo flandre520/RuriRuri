@@ -5,6 +5,7 @@
 - 应用名：**RuriRuri**
 - 平台：Windows（x64），提供 NSIS 安装包与便携版
 - 技术栈：Electron 44 · electron-vite · React 19 · TypeScript · Tailwind CSS 4 · lucide-react · motion
+- 介绍视频：https://www.bilibili.com/video/BV1sHJR6LEg7
 
 ## 功能特性
 
