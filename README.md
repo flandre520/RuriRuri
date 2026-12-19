@@ -178,3 +178,7 @@ build/                  # electron-builder 图标（icon.ico）
 - Windows 任务栏 / 资源管理器可能缓存旧图标，更换图标后可重启资源管理器或清理图标缓存。
 - QQ 表情缩略图原生分辨率仅 53×53，放大后会模糊；导入的是原始大图。
 - 打包体积优化：React、Vite、Tailwind 等均为开发依赖并由 Vite 打入渲染层，生产依赖仅保留原生剪贴板模块 `electron-clipboard-ex`。
+
+### 离线网页预览
+
+安装前端依赖后，在本分支根目录运行 `node Build-Preview.mjs`，生成可直接打开的 `dist/RuriRuri-Preview.html`。网页使用独立的浏览器存储和演示图库。
