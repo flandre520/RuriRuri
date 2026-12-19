@@ -9,6 +9,7 @@ interface MemeArtProps {
   bgTone?: string;
   isAnimated?: boolean;
   imageFile?: string;
+  thumbnail?: boolean;
 }
 
 export const MemeArt: React.FC<MemeArtProps> = ({
@@ -19,6 +20,7 @@ export const MemeArt: React.FC<MemeArtProps> = ({
   bgTone = 'teal',
   isAnimated = false,
   imageFile,
+  thumbnail = false,
 }) => {
   const isRealImage = !!imageFile;
   // Background gradient classes based on modern warm/teal palette
@@ -382,7 +384,7 @@ export const MemeArt: React.FC<MemeArtProps> = ({
       <div className="relative z-10 w-full flex-1 flex items-center justify-center min-h-0">
         {isRealImage ? (
           <img
-            src={imageUrl(imageFile!)}
+            src={imageUrl(imageFile!) + (thumbnail ? '?thumbnail' : '')}
             alt={caption || type}
             draggable={false}
             loading="lazy"

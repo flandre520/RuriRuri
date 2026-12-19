@@ -1,21 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Copy,
   Check,
   Star,
   Maximize2,
-  Trash2,
   Tag,
   CheckSquare,
   Square,
-  Film,
   Flame,
   Loader2,
 } from 'lucide-react';
 import { MemeItem } from '../types/meme';
 import { MemeArt } from './MemeArt';
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 20;
 
 function getScrollParent(el: HTMLElement): HTMLElement | null {
   let node: HTMLElement | null = el.parentElement;
@@ -41,35 +39,25 @@ interface WaterfallGridProps {
   onResetFilters: () => void;
 }
 
-export const WaterfallGrid: React.FC<WaterfallGridProps> = ({
-  memes,
-  columnCount,
-  onCopyMeme,
-  copiedId,
-  onToggleFavorite,
-  onSelectMeme,
-  onPreviewMeme,
-  isBatchMode,
-  selectedIds,
-  onToggleSelectMeme,
-  onTagClick,
-  onResetFilters,
-}) => {
+export const WaterfallGrid: React.FC<WaterfallGridProps> = (props) => {
+  const { memes, onResetFilters } = props;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Reset to first page only when the filtered result set actually changes
   const listSignature = `${memes.length}:${memes[0]?.id ?? ''}:${memes[memes.length - 1]?.id ?? ''}`;
   const signatureRef = useRef(listSignature);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (signatureRef.current !== listSignature) {
       signatureRef.current = listSignature;
       setVisibleCount(PAGE_SIZE);
+      const root = sentinelRef.current && getScrollParent(sentinelRef.current);
+      if (root) root.scrollTop = 0;
     }
   }, [listSignature]);
 
   const hasMore = visibleCount < memes.length;
-  const visibleMemes = memes.slice(0, visibleCount);
+  const pageCount = Math.ceil(Math.min(visibleCount, memes.length) / PAGE_SIZE);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -85,22 +73,7 @@ export const WaterfallGrid: React.FC<WaterfallGridProps> = ({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, memes.length]);
-
-  // Select column count class
-  const getColClass = () => {
-    switch (columnCount) {
-      case 2:
-        return 'masonry-col-2';
-      case 3:
-        return 'masonry-col-3';
-      case 5:
-        return 'masonry-col-5';
-      case 4:
-      default:
-        return 'masonry-col-4';
-    }
-  };
+  }, [hasMore, memes.length, visibleCount]);
 
   if (memes.length === 0) {
     return (
@@ -126,8 +99,77 @@ export const WaterfallGrid: React.FC<WaterfallGridProps> = ({
 
   return (
     <>
-    <div className={`p-4 ${getColClass()} space-y-4`}>
-      {visibleMemes.map((meme) => {
+      {Array.from({ length: pageCount }, (_, page) => (
+        <WaterfallPage
+          key={page}
+          {...props}
+          memes={memes.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)}
+        />
+      ))}
+      <div ref={sentinelRef} className="py-6 flex flex-col items-center gap-2 text-xs text-stone-400">
+        {hasMore ? (
+          <>
+            <Loader2 className="w-4 h-4 animate-spin text-teal-500" />
+            <span>
+              已加载 {visibleCount} / {memes.length} 张，滚动自动加载更多…
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((count) => Math.min(count + PAGE_SIZE, memes.length))}
+              className="mt-1 px-3 py-1.5 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100"
+            >
+              加载下一批（{Math.min(PAGE_SIZE, memes.length - visibleCount)} 张）
+            </button>
+          </>
+        ) : (
+          memes.length > PAGE_SIZE && <span>已全部加载（共 {memes.length} 张）</span>
+        )}
+      </div>
+    </>
+  );
+};
+
+const WaterfallPage: React.FC<WaterfallGridProps> = ({
+  memes,
+  columnCount,
+  onCopyMeme,
+  copiedId,
+  onToggleFavorite,
+  onSelectMeme,
+  onPreviewMeme,
+  isBatchMode,
+  selectedIds,
+  onToggleSelectMeme,
+  onTagClick,
+}) => {
+  // Preserve scroll geometry while releasing offscreen images and card elements.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [spacerHeight, setSpacerHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setSpacerHeight(null);
+        } else if (entry.boundingClientRect.height > 0) {
+          setSpacerHeight(entry.boundingClientRect.height);
+        }
+      },
+      { root: getScrollParent(page), rootMargin: '400px 0px' },
+    );
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, []);
+
+  if (spacerHeight !== null) {
+    return <div ref={pageRef} style={{ height: spacerHeight }} />;
+  }
+
+  return (
+    <div ref={pageRef} className={`px-4 pt-4 masonry-col-${columnCount} space-y-4`}>
+      {memes.map((meme) => {
         const isCopied = copiedId === meme.id;
         const isSelected = selectedIds.includes(meme.id);
 
@@ -214,6 +256,7 @@ export const WaterfallGrid: React.FC<WaterfallGridProps> = ({
                 bgTone={meme.bgTone}
                 isAnimated={meme.type === 'gif'}
                 imageFile={meme.imageFile}
+                thumbnail={meme.width > 384 && (meme.type === 'jpg' || meme.type === 'png')}
               />
 
               {/* Hover Overlay "Fast Copy" Button */}
@@ -286,25 +329,5 @@ export const WaterfallGrid: React.FC<WaterfallGridProps> = ({
         );
       })}
     </div>
-    <div ref={sentinelRef} className="py-6 flex flex-col items-center gap-2 text-xs text-stone-400">
-      {hasMore ? (
-        <>
-          <Loader2 className="w-4 h-4 animate-spin text-teal-500" />
-          <span>
-            已加载 {visibleCount} / {memes.length} 张，滚动自动加载更多…
-          </span>
-          <button
-            type="button"
-            onClick={() => setVisibleCount((count) => Math.min(count + PAGE_SIZE, memes.length))}
-            className="mt-1 px-3 py-1.5 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100"
-          >
-            加载下一批（{Math.min(PAGE_SIZE, memes.length - visibleCount)} 张）
-          </button>
-        </>
-      ) : (
-        memes.length > PAGE_SIZE && <span>已全部加载（共 {memes.length} 张）</span>
-      )}
-    </div>
-    </>
   );
 };

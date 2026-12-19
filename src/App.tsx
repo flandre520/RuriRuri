@@ -186,21 +186,25 @@ export default function App() {
 
   const tagFrequency = useMemo(() => new Map(allTagsWithCounts.map((t) => [t.tag, t.count])), [allTagsWithCounts]);
 
-  // Tag co-occurrence index: tag -> (co-tag -> number of memes containing both)
+  // Only the open detail view needs co-occurrence counts for its current tags.
+  const inspectedTags = inspectingMeme?.tags;
   const tagCooccurrence = useMemo(() => {
     const map = new Map<string, Map<string, number>>();
+    if (!inspectedTags?.length) return map;
+    for (const tag of inspectedTags) map.set(tag, new Map());
     memes.forEach((m) => {
-      const uniq = Array.from(new Set(m.tags));
+      if (!m.tags.some((tag) => map.has(tag))) return;
+      const uniq = new Set(m.tags);
       uniq.forEach((a) => {
-        const row = map.get(a) ?? new Map<string, number>();
-        if (!map.has(a)) map.set(a, row);
+        const row = map.get(a);
+        if (!row) return;
         uniq.forEach((b) => {
           if (a !== b) row.set(b, (row.get(b) ?? 0) + 1);
         });
       });
     });
     return map;
-  }, [memes]);
+  }, [memes, inspectedTags]);
 
   // Dynamic category count calculation
   const updatedCategories = useMemo(() => {

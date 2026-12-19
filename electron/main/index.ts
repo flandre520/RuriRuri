@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   ipcMain,
   dialog,
+  net,
   protocol,
   shell,
   clipboard,
@@ -11,6 +12,7 @@ import {
   type NativeImage,
 } from 'electron';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -330,13 +332,35 @@ function registerProtocol() {
       const fileName = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
       const resolved = resolveInside(baseDir, fileName);
       if (!resolved) return new Response('forbidden', { status: 403 });
-      const buffer = await fs.readFile(resolved);
       const ext = path.extname(resolved).toLowerCase();
-      return new Response(new Uint8Array(buffer), {
+      const headers = {
+        'cache-control': 'no-store',
+        'access-control-allow-origin': '*',
+      };
+      if (
+        url.host === 'image' && url.searchParams.has('thumbnail') &&
+        (ext === '.jpg' || ext === '.jpeg' || ext === '.png') &&
+        (process.platform === 'win32' || process.platform === 'darwin')
+      ) {
+        try {
+          const thumbnail = await nativeImage.createThumbnailFromPath(resolved, { width: 384, height: 384 });
+          if (!thumbnail.isEmpty()) {
+            const png = ext === '.png';
+            const bytes = png ? thumbnail.toPNG() : thumbnail.toJPEG(88);
+            return new Response(bytes, {
+              headers: { ...headers, 'content-type': png ? 'image/png' : 'image/jpeg' },
+            });
+          }
+        } catch {
+          // The system thumbnail provider may not support this image.
+        }
+      }
+      const file = await net.fetch(pathToFileURL(resolved).href, { signal: request.signal });
+      if (!file.ok) return new Response('not found', { status: 404 });
+      return new Response(file.body, {
         headers: {
+          ...headers,
           'content-type': MIME_TYPES[ext] ?? 'application/octet-stream',
-          'cache-control': 'no-store',
-          'access-control-allow-origin': '*',
         },
       });
     } catch {
