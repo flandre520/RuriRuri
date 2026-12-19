@@ -11,11 +11,12 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 Icon "assets\icon.ico"
 UninstallIcon "assets\icon.ico"
-VIProductVersion "0.1.0.0"
+VIProductVersion "0.3.0.0"
 VIAddVersionKey "ProductName" "RuriRuri Slint"
 VIAddVersionKey "FileDescription" "RuriRuri Slint 安装程序"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 ruri"
-VIAddVersionKey "FileVersion" "0.1.0"
+VIAddVersionKey "FileVersion" "0.3.0"
+VIAddVersionKey "ProductVersion" "0.3.0"
 !define MUI_ICON "assets\icon.ico"
 !define MUI_UNICON "assets\icon.ico"
 !define MUI_ABORTWARNING
@@ -41,7 +42,7 @@ Section "RuriRuri Slint"
         CreateShortCut "$SMPROGRAMS\RuriRuri Slint.lnk" "$INSTDIR\RuriRuri-Slint.exe"
         CreateShortCut "$DESKTOP\RuriRuri Slint.lnk" "$INSTDIR\RuriRuri-Slint.exe"
         WriteRegStr HKCU "${KEY}" "DisplayName" "RuriRuri Slint"
-        WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.1.0"
+        WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.3.0"
         WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\RuriRuri-Slint.exe"
         WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
         WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall-RuriRuri-Slint.exe"'

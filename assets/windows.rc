@@ -1,7 +1,7 @@
 1 ICON "assets\\icon.ico"
 1 VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION 0,3,0,0
+PRODUCTVERSION 0,3,0,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -11,8 +11,8 @@ BEGIN
   BEGIN
    VALUE "FileDescription", "RuriRuri Slint\0"
    VALUE "ProductName", "RuriRuri Slint\0"
-   VALUE "FileVersion", "0.1.0\0"
-   VALUE "ProductVersion", "0.1.0\0"
+   VALUE "FileVersion", "0.3.0\0"
+   VALUE "ProductVersion", "0.3.0\0"
    VALUE "OriginalFilename", "RuriRuri-Slint.exe\0"
   END
  END
