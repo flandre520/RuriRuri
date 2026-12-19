@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" >
+  <path
+  d="M100,60 C80,20 20,40 20,85 C20,130 90,170 100,180 C110,170 180,130 180,85 C180,40 120,20 100,60 Z"
+  fill="#F43F5E"
+  opacity="0.2"
+  />
+  <circle cx="100" cy="100" r="50" fill="#FFFFFF" stroke="#0F766E" stroke-width="3.5" />
+  <polygon points="65,65 50,30 85,55" fill="#FFFFFF" stroke="#0F766E" stroke-width="3.5" stroke-linejoin="round" />
+  <polygon points="135,65 150,30 115,55" fill="#FFFFFF" stroke="#0F766E" stroke-width="3.5" stroke-linejoin="round" />
+  <path
+  d="M80,95 C75,85 65,85 65,95 C65,105 80,115 80,115 C80,115 95,105 95,95 C95,85 85,85 80,95 Z"
+  fill="#F43F5E"
+  />
+  <path
+  d="M120,95 C115,85 105,85 105,95 C105,105 120,115 120,115 C120,115 135,105 135,95 C135,85 125,85 120,95 Z"
+  fill="#F43F5E"
+  />
+  <path d="M94,118 Q100,124 106,118" stroke="#0F766E" stroke-width="3" fill="none" stroke-linecap="round" />
+  <ellipse cx="100" cy="145" rx="14" ry="12" fill="#FFFFFF" stroke="#0F766E" stroke-width="3" />
+  <path d="M100,135 C97,130 92,130 92,135 C92,140 100,145 100,145 C100,145 108,140 108,135 C108,130 103,130 100,135 Z" fill="#F43F5E" />
+  </svg>

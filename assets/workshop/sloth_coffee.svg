@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" >
+  <ellipse cx="100" cy="90" rx="60" ry="52" fill="#D6D3D1" stroke="#44403C" stroke-width="4" />
+  <path d="M52,70 Q70,80 75,105 Q60,110 50,95 Z" fill="#78716C" />
+  <path d="M148,70 Q130,80 125,105 Q140,110 150,95 Z" fill="#78716C" />
+  <path d="M60,92 Q68,90 76,95" stroke="#1C1917" stroke-width="3" fill="none" />
+  <circle cx="68" cy="94" r="2.5" fill="#1C1917" />
+  <path d="M140,92 Q132,90 124,95" stroke="#1C1917" stroke-width="3" fill="none" />
+  <circle cx="132" cy="94" r="2.5" fill="#1C1917" />
+  <ellipse cx="100" cy="108" rx="14" ry="10" fill="#A8A29E" />
+  <ellipse cx="100" cy="105" rx="7" ry="5" fill="#1C1917" />
+  <path d="M96,114 Q100,118 104,114" stroke="#1C1917" stroke-width="2.5" fill="none" />
+  <rect x="70" y="130" width="60" height="50" rx="8" fill="#0D9488" stroke="#115E59" stroke-width="3.5" />
+  <path d="M130,140 C145,140 145,165 130,165" fill="none" stroke="#115E59" stroke-width="4" />
+  <path d="M85,122 Q88,112 85,104" fill="none" stroke="#0D9488" stroke-width="2" stroke-dasharray="3 2" />
+  <path d="M100,120 Q103,110 100,102" fill="none" stroke="#0D9488" stroke-width="2" stroke-dasharray="3 2" />
+  <path d="M115,122 Q118,112 115,104" fill="none" stroke="#0D9488" stroke-width="2" stroke-dasharray="3 2" />
+  <text x="100" y="160" text-anchor="middle" fill="#CCFBF1" font-size="11" font-weight="bold">COFFEE</text>
+  </svg>

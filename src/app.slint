@@ -1,0 +1,930 @@
+import { ComboBox } from "std-widgets.slint";
+export struct ManagedTag { label:string, amount:int, selected:bool, related:string, related-count:int }
+export struct Nav { editable: bool, label: string, symbol: string, amount: int, selected: bool }
+export struct Thumb { idx:int, photo:image, label:string, hint:string, checked:bool, loaded:bool }
+export struct Card {
+    art:int, tone:int, idx: int, left: float, top: float, wide: float, tall: float, photo: image, ready: bool,
+    title: string, caption: string, kind: string, used: int, fav: bool, tags: [string], extra: int, selected: bool,
+}
+component Label inherits Text {
+    font-size: 12px; color: #44403c; vertical-alignment: center;
+    overflow: elide; wrap: no-wrap;
+}
+component Icon inherits Image {
+    width: 16px; height: 16px; colorize: #78716c;
+}
+component Btn inherits Rectangle {
+    in property <string> label;
+    in property <image> symbol;
+    in property <bool> primary;
+    in property <bool> active;
+    in property <bool> flat;
+    in property <bool> amber;
+    callback hit();
+    height: 32px; border-radius: 7px;
+    border-width: primary || flat || active ? 0px : 1px;
+    border-color: #e7e5e4;
+    background: primary ? (tap.has-hover ? #0f766e : #0d9488) :
+        amber ? #fffbeb : active ? #ccfbf1 : tap.has-hover ? #e7e5e4 : flat ? transparent : #ffffffee;
+    private property <color> ink: primary ? white : amber ? #d97706 : active ? #0f766e : #57534e;
+    HorizontalLayout { alignment: center; spacing: 6px;
+        if root.symbol.width > 0: Rectangle { width: 16px; Icon { source: root.symbol; colorize: root.ink; } }
+        if root.label != "": Label { max-width: root.width - (root.symbol.width > 0 ? 28px : 8px); text: root.label; font-weight: 600; color: root.ink; }
+    }
+    tap := TouchArea { mouse-cursor: pointer; clicked => { root.hit(); } }
+}
+component Field inherits Rectangle {
+    in-out property <string> value <=> input.text;
+    in property <string> placeholder;
+    in property <bool> search;
+    in property <bool> shortcut;
+    in property <bool> secret;
+    callback edited(string);
+    callback submit();
+    forward-focus: input;
+    out property <bool> focused: input.has-focus;
+    height: 32px; border-radius: 7px; background: white;
+    border-width: 1px; border-color: input.has-focus ? #14b8a6 : #e7e5e4;
+    if search: Icon { x: 10px; source: @image-url("../assets/Search.svg"); colorize: #a8a29e; }
+    if value == "": Label {
+        x: input.x; width: input.width; text: root.placeholder; color: #a8a29e; font-size: input.font-size;
+    }
+    input := TextInput {
+        x: root.search ? 34px : 10px; width: parent.width - self.x - (root.shortcut ? 52px : 30px);
+        input-type: root.secret ? InputType.password : InputType.text; single-line: true; vertical-alignment: center; color: #292524; font-size: root.shortcut ? 13px : 12px;
+        selection-background-color: #0d9488;
+        edited => { root.edited(self.text); }
+        accepted => { root.submit(); }
+    }
+    if shortcut && value == "": Label { x: parent.width - 49px; text: "Ctrl K"; color: #a8a29e; font-size: 11px; }
+    if value != "": Btn {
+        x: parent.width - 27px; width: 24px; height: 24px; symbol: @image-url("../assets/X.svg"); flat: true;
+        hit => { root.value = ""; root.edited(""); }
+    }
+}
+component Segment inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected;
+    callback pick(int);
+    height: 32px; border-width: 1px; border-color: #e7e5e4; border-radius: 8px; background: #f4f3f2;
+    HorizontalLayout { padding: 3px; spacing: 1px;
+        for option[i] in root.options: Rectangle {
+            border-radius: 5px; background: i == root.selected ? white : hit.has-hover ? #e7e5e4 : transparent;
+            Label { text: option; font-weight: 600; color: i == root.selected ? #0f766e : #78716c; horizontal-alignment: center; }
+            hit := TouchArea { mouse-cursor: pointer; clicked => { root.pick(i); } }
+        }
+    }
+}
+// Keep labels at their natural width, with a scrollable second line for long lists.
+component TagFlow inherits Flickable {
+    in property <[string]> items;
+    in property <bool> selected;
+    in property <bool> read-only;
+    callback pick(string);
+    content-width: self.width;
+    out property <length> rows-height: lines.preferred-height;
+    content-height: max(self.height, self.rows-height);
+    changed items => { self.content-y = 0px; }
+    lines := FlexboxLayout {
+        width: root.width; height: root.content-height;
+        alignment: start; cross-axis-line-alignment: start;
+        spacing-horizontal: 6px; spacing-vertical: 5px;
+        for t in root.items: Rectangle {
+            width: min(153px, title.preferred-width + (root.read-only ? 20px : root.selected ? 37px : 32px));
+            height: 24px; border-radius: 7px;
+            background: hit.has-hover ? (root.selected ? #c9efe7 : #edf9f6) : root.selected ? #e2f6f1 : #f6f5f4;
+            title := Label {
+                x: root.selected ? 9px : 21px; width: parent.width - (root.read-only ? 18px : root.selected ? 31px : 29px);
+                color: root.selected || hit.has-hover ? #0f766e : #57534e;
+                text: t;
+            }
+            if !root.read-only: Icon {
+                x: root.selected ? parent.width - 18px : 6px; width: 12px; height: 12px;
+                source: root.selected ? @image-url("../assets/X.svg") : @image-url("../assets/Plus.svg");
+                colorize: root.selected || hit.has-hover ? #0f766e : #a8a29e;
+            }
+            hit := TouchArea { enabled: !root.read-only; mouse-cursor: pointer; clicked => { root.pick(t); } }
+        }
+    }
+}
+component Character inherits Image {
+    in property <int> number;
+    image-fit: contain;
+    source: [@image-url("../assets/workshop/capybara_bath.svg"),
+        @image-url("../assets/workshop/cat_crying.svg"),
+        @image-url("../assets/workshop/shiba_shock.svg"),
+        @image-url("../assets/workshop/sloth_coffee.svg"),
+        @image-url("../assets/workshop/duck_thumbsup.svg"),
+        @image-url("../assets/workshop/panda_bamboo.svg"),
+        @image-url("../assets/workshop/tea_pepe.svg"),
+        @image-url("../assets/workshop/keyboard_warrior.svg"),
+        @image-url("../assets/workshop/hamster_confused.svg"),
+        @image-url("../assets/workshop/heart_cat.svg"),
+        @image-url("../assets/workshop/seal_nodding.svg")][max(0, self.number)];
+}
+component Poster inherits Rectangle {
+    in property <int> number;
+    in property <int> tone;
+    in property <bool> moving;
+    in property <string> caption;
+    private property <color> start-color: [#f0fdfa,#fffbeb,#ecfdf5,#fff1f2,#faf7f2][tone];
+    private property <color> end-color: [#cff8e9,#ffebcd,#ccfbf1,#fef3e2,#f3ede2][tone];
+    background: @linear-gradient(135deg, start-color, end-color);
+    border-radius: 12px; clip: true;
+    Character {
+        number: root.number;
+        width: parent.width * 0.89; height: parent.height * (root.caption == "" ? 0.88 : 0.78);
+        y: parent.height * (root.caption == "" ? 0.06 : 0.04) + (root.moving ? sin(mod(animation-tick() / 1ms, 1700) * 360deg / 1700) * parent.height * 0.026 : 0px);
+    }
+    if root.caption != "": Label {
+        y: parent.height * 0.815; height: parent.height * 0.15; width: parent.width - 14px;
+        text: root.caption; color: #292524; horizontal-alignment: center; font-weight: 700;
+        font-size: clamp(parent.width / max(15,root.caption.character-count + 2), 10px, 29px);
+    }
+}
+export component Gallery inherits Window {
+    title: "RuriRuri · Slint 独立版"; icon: @image-url("../assets/icon.png");
+    no-frame: true; preferred-width: 1280px; preferred-height: 820px;
+    min-width: 1000px; min-height: 650px;
+    default-font-family: "Microsoft YaHei UI"; background: #faf8f5;
+    in property <[Nav]> categories;
+    in property <[Nav]> tags;
+    in property <[Card]> cards;
+    in property <string> heading;
+    in property <string> selected-tags;
+    in property <int> count;
+    in property <int> total;
+    in property <bool> in-trash;
+    in-out property <int> columns: 4;
+    in-out property <int> format;
+    in-out property <string> query <=> search.value;
+    in-out property <string> tag-query <=> find.value;
+    in property <float> offset;
+    in property <float> limit;
+    out property <float> area-w: canvas.width / 1px;
+    out property <float> area-h: canvas.height / 1px;
+    in property <string> toast;
+    callback manage(int);
+    callback manage-tags(string, string);
+    in property <[ManagedTag]> managed-tags;
+    in property <[string]> chosen-tags;
+    in property <[string]> target-options;
+    in property <int> similar-count;
+    in-out property <string> manager-query;
+    in-out property <string> manager-target;
+    in-out property <int> manager-sort;
+    in-out property <int> manager-mode;
+    in-out property <bool> similar-only;
+    in property <string> manager-note;
+    in property <bool> can-undo-tags;
+    in property <bool> tag-confirm;
+    in property <[string]> review-sources;
+    in property <string> review-target;
+    in property <int> review-amount;
+    in property <int> review-overlap;
+    in-out property <string> panel;
+    in-out property <string> category-name;
+    in property <int> edit-index;
+    in property <int> import-selected;
+    in property <bool> include;
+    in property <bool> scanning;
+    in property <string> match-info;
+    in property <bool> automatic;
+    in property <bool> has-advice;
+    in property <string> auto-status;
+    in-out property <int> provider;
+    in-out property <string> vertex-project;
+    in-out property <string> vertex-location;
+    in property <bool> google-ready;
+    private property <bool> vertex: root.provider == 5;
+    in-out property <bool> ai-enabled;
+    in-out property <bool> ai-auto;
+    in-out property <bool> clear-key;
+    in property <bool> ai-stored;
+    in property <bool> ai-required;
+    in-out property <int> limit-tags;
+    in-out property <int> limit-jobs;
+    in-out property <string> ai-url;
+    in-out property <string> ai-model;
+    in-out property <string> ai-key;
+    in property <int> library-tag-count;
+    in property <string> ai-status;
+    in property <bool> ai-busy;
+    in property <string> ai-title;
+    in property <[Nav]> ai-tags;
+    in-out property <string> organize-tags;
+    in-out property <int> organize-choice;
+    in property <[string]> organize-options;
+    in property <bool> batch;
+    in property <int> picked;
+    callback action(string);
+    callback scroll-to(float);
+    callback select-cat(int);
+    callback tag(string);
+    callback item(int, string);
+    callback window-action(string);
+    in property <int> import-count;
+    in property <int> import-index;
+    in property <[Thumb]> draft-rows;
+    in property <[Thumb]> qq-rows;
+    in property <bool> qq-busy;
+    in property <bool> has-qq-path;
+    in property <int> qq-selected;
+    in property <int> qq-page;
+    in property <int> qq-pages;
+    in property <int> qq-filter;
+    in property <[string]> qq-formats;
+    in property <string> qq-status;
+    callback qq-action(string,int);
+    callback draft-click(int,string);
+    in-out property <bool> detail;
+    in-out property <bool> zoom;
+    in-out property <image> preview;
+    in-out property <string> name;
+    in-out property <string> caption;
+    in-out property <string> keywords;
+    in property <[string]> tag-chips;
+    callback remove-chip(string);
+    in property <bool> creating;
+    in property <int> art-index: -1;
+    in-out property <bool> art-motion;
+    in-out property <int> tone;
+    in property <[string]> template-names;
+    callback choose-template(int);
+    in property <int> saved-count;
+    in property <string> info;
+    in property <[string]> choices;
+    in-out property <int> choice;
+    in property <[string]> suggestions;
+    in property <[string]> matches;
+    in property <int> pending-count;
+    private property <bool> show-matches;
+    function choose-match(tag-name: string) {
+        root.show-matches = false;
+        root.query = "";
+        root.tag(tag-name);
+    }
+    in-out property <int> backdrop;
+    in property <int> current;
+    in-out property <string> tag-input;
+    private property <length> side: self.width >= 1140px ? 256px : 210px;
+    keys := FocusScope {
+        capture-key-pressed(e) => {
+            if e.text == Key.Escape && root.show-matches && root.matches.length > 0 && root.panel == "" && !root.zoom && !root.detail { root.show-matches = false; return accept; }
+            if e.text == Key.Escape { root.action("escape"); return accept; }
+            if root.panel != "" {return reject;}
+            if e.modifiers.control && e.text == "k" && !root.detail && !root.zoom { search.focus(); return accept; }
+            if e.text == Key.PageDown && !root.detail { root.scroll-to(root.offset + root.area-h); return accept; }
+            if e.text == Key.PageUp && !root.detail { root.scroll-to(root.offset - root.area-h); return accept; }
+            return reject;
+        }
+        Rectangle {
+            y: 0px; height: 54px; background: #faf8f5;
+            TouchArea {
+                pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { root.window-action("drag"); } }
+                double-clicked => { root.window-action("maximize"); }
+            }
+            for col[i] in [#fa8088, #fbc44e, #42d4a0]: Rectangle {
+                x: 16px + i * 18px; width: 12px; height: 12px; border-radius: 6px; background: col;
+                TouchArea { mouse-cursor: pointer; clicked => { root.window-action(i == 0 ? "quit" : i == 1 ? "maximize" : "minimize"); } }
+            }
+            Label { x: 84px; text: "RuriRuri"; font-weight: 700; font-size: 15px; color: #292524; }
+            if root.width >= 1140px: Rectangle {
+                x: 162px; width: 80px; height: 23px; background: #f0fdfa; border-color: #99f6e4; border-width: 1px; border-radius: 5px;
+                Label { text: "桌面表情台"; horizontal-alignment: center; color: #115e59; }
+            }
+            search := Field {
+                x: root.width >= 1140px ? 270px : 162px; width: controls.x - self.x - 10px;
+                search: true; shortcut: true; height: 34px;
+                placeholder: "搜索表情名称、输入 #搜索标签 (如 #摸鱼、#猫猫)...";
+                edited(t) => { root.action("filter"); root.show-matches = root.matches.length > 0; }
+                submit => { if root.show-matches && root.matches.length > 0 { root.choose-match(root.matches[0]); } }
+            }
+            controls := HorizontalLayout {
+                y: 11px; height: 32px; width: 607px; x: parent.width - self.width - 16px; spacing: 9px;
+                Segment { width: 178px; options: ["全部", "GIF", "JPG", "PNG"]; selected: root.format;
+                    pick(i) => { root.format = i; root.action("filter"); } }
+                Segment { width: 127px; options: ["3列", "4列", "5列"]; selected: root.columns - 3;
+                    pick(i) => { root.columns = i + 3; root.action("columns"); } }
+                Btn { width: 93px; active: root.batch; symbol: @image-url("../assets/ListChecks.svg"); label: root.batch ? "完成 (" + root.picked + ")" : "批量管理"; hit => { root.action("batch"); } }
+                Btn { width: 32px; flat: true; symbol: @image-url("../assets/Settings.svg"); hit => { root.action("settings"); } }
+                Btn { width: 32px; flat: true; symbol: @image-url("../assets/Keyboard.svg"); hit => { root.action("help"); } }
+                Btn { width: 100px; symbol: @image-url("../assets/Upload.svg"); primary: true; label: "导入表情"; hit => { root.action("source"); } }
+            }
+            Rectangle { y: 53px; height: 1px; background: #e7e5e4; }
+        }
+        Rectangle {
+            x: 0px; y: 54px; width: root.side; height: parent.height - self.y; background: #faf7f2;
+            Rectangle { x: parent.width - 1px; width: 1px; background: #e7e5e4; }
+            Label { x: 22px; y: 16px; height: 22px; text: "表情库与分类"; color: #78716c; font-weight: 600; }
+            Btn { x: parent.width - 45px; y: 14px; width: 25px; height: 25px; flat: true; symbol: @image-url("../assets/Plus.svg"); hit => { root.action("new"); } }
+            cat-list := Flickable {
+                x: 14px; y: 46px; width: parent.width - 28px; height: min(root.categories.length * 36px, parent.height - 320px);
+                content-height: root.categories.length * 36px; content-width: self.width;
+            for cat[i] in root.categories: Rectangle {
+                x: 0px; y: 36px * i; width: cat-list.width; height: 32px; border-radius: 8px;
+                background: cat.selected ? #0f766e : nav.has-hover ? #ebe8e4 : transparent;
+                Icon { x: 11px; colorize: cat.selected ? white : #57534e;
+                    source: cat.symbol == "Trash" ? @image-url("../assets/Trash.svg") : cat.symbol == "Smile" ? @image-url("../assets/Smile.svg") : cat.symbol == "Star" ? @image-url("../assets/Star.svg") :
+                    cat.symbol == "History" ? @image-url("../assets/History.svg") : cat.symbol == "Cat" ? @image-url("../assets/Cat.svg") :
+                    cat.symbol == "Laugh" ? @image-url("../assets/Laugh.svg") : cat.symbol == "Film" ? @image-url("../assets/Film.svg") :
+                    cat.symbol == "Sparkles" ? @image-url("../assets/Sparkles.svg") : cat.symbol == "MessageCircleHeart" ? @image-url("../assets/MessageCircleHeart.svg") : @image-url("../assets/Folder.svg");
+                }
+                Label { x: 37px; width: parent.width - 126px; text: cat.label; font-weight: 500; color: cat.selected ? white : #44403c; }
+                Rectangle { x: parent.width - 56px; width: 46px; height: 19px; border-radius: 5px; background: cat.selected ? #ffffff30 : #e7e5e490;
+                    Label { text: cat.amount; font-size: 11px; horizontal-alignment: center; color: cat.selected ? white : #78716c; } }
+                nav := TouchArea { mouse-cursor: pointer; clicked => { root.select-cat(i); } }
+                if cat.editable: Rectangle {
+                    x: parent.width - 85px; width: 25px; height: 24px; border-radius: 6px; background: more.has-hover ? #00000014 : transparent;
+                    Label { text: "•••"; horizontal-alignment: center; color: cat.selected ? white : #a8a29e; font-size: 10px; }
+                    more := TouchArea { mouse-cursor: pointer; clicked => {root.manage(i);} }
+                }
+            }
+            }
+            separator := Rectangle { y: 57px + cat-list.height; x: 14px; width: parent.width - 28px; height: 1px; background: #e7e5e4; }
+            Icon { x: 22px; y: separator.y + 18px; source: @image-url("../assets/Tag.svg"); colorize: #0d9488; }
+            Label { x: 44px; y: separator.y + 15px; height: 22px; text: "标签导航"; color: #78716c; font-weight: 600; }
+            Btn { x: parent.width - 60px; width: 46px; y: separator.y + 12px; height: 26px; flat: true; label: "管理"; hit => { root.show-matches = false; root.manage-tags("open",""); } }
+            if root.selected-tags != "": Btn { x: parent.width - 104px; width: 44px; y: separator.y + 12px; height: 26px; flat: true; label: "清空"; hit => { root.tag(""); } }
+            find := Field { x: 18px; y: separator.y + 46px; width: parent.width - 36px; height: 28px; placeholder: "搜索标签..."; edited(t) => { list.content-y = 0px; root.action("tags"); } }
+            list := Flickable {
+                x: 14px; width: parent.width - 28px; y: find.y + 36px; height: max(1px, parent.height - self.y - 52px);
+                content-height: max(self.height, root.tags.length * 29px); content-width: self.width;
+                for tag[i] in root.tags: Rectangle {
+                    y: i * 29px; height: 28px; width: list.width; border-radius: 6px; background: tag.selected ? #ccfbf1 : t.has-hover ? #e7e5e4 : transparent;
+                    Icon { x: 10px; width: 13px; height: 13px; source: @image-url("../assets/Hash.svg"); colorize: tag.selected ? #0f766e : #a8a29e; }
+                    Label { x: 32px; text: tag.label; color: tag.selected ? #0f766e : #57534e; }
+                    Label { x: parent.width - 56px; width: 44px; text: tag.amount; font-size: 11px; horizontal-alignment: right; color: #a8a29e; }
+                    t := TouchArea { mouse-cursor: pointer; clicked => { root.tag(tag.label); } }
+                }
+            }
+            Rectangle { x: 16px; width: parent.width - 32px; y: parent.height - 44px; height: 1px; background: #e7e5e4; }
+            Rectangle { x: 19px; y: parent.height - 24px; width: 7px; height: 7px; border-radius: 4px; background: #14b8a6; }
+            Label { x: 33px; y: parent.height - 34px; height: 26px; text: root.automatic ? "独立版 · AI 自动识别" : "独立版 · 已就绪"; font-size: 11px; color: #57534e; }
+            Label { x: parent.width - 103px; y: parent.height - 34px; width: 84px; height: 26px; text: root.total + " 个表情"; horizontal-alignment: right; font-size: 11px; color: #78716c; }
+        }
+        Rectangle {
+            x: root.side; y: 54px; height: 45px; width: parent.width - self.x;
+            HorizontalLayout { padding-left: 23px; padding-right: 22px; spacing: 10px;
+                Label { text: root.heading; font-size: 14px; font-weight: 700; color: #292524; }
+                Label { text: "(" + root.count + " 个展示中)"; color: #78716c; }
+                Label { text: root.selected-tags; color: #0f766e; horizontal-stretch: 1; }
+                if !root.batch: Label { text: "悬停卡片即刻一键复制 · 双击或单选查看大图"; font-size: 11px; color: #a8a29e; }
+                if root.batch: Btn { width: 90px; label: "全选当前列表"; hit => {root.action("select-all");} }
+                if root.batch: Btn { width: 76px; label: "清空选择"; hit => {root.action("clear-selection");} }
+                if root.batch && root.in-trash: Btn { width: 105px; primary: true; label: "恢复所选"; hit => {root.action("restore-memes");} }
+                if root.batch && !root.in-trash: Btn { width: 82px; amber: true; label: "删除所选"; hit => {root.action("remove-memes");} }
+                if root.batch && !root.in-trash: Btn { width: 98px; label: "分类与标签"; hit => {root.action("organize");} }
+                if root.batch && !root.in-trash: Btn { width: 90px; primary: true; label: "收藏所选"; hit => { root.action("add-stars"); } }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: #e7e5e4; }
+        }
+        canvas := TouchArea {
+            x: root.side; y: 99px; height: parent.height - self.y; width: parent.width - self.x;
+            scroll-event(e) => { root.scroll-to(root.offset - e.delta-y / 1px); return accept; }
+            Rectangle { clip: true;
+                for card in root.cards: Rectangle {
+                    x: card.left * 1px; y: (card.top - root.offset) * 1px;
+                    width: card.wide * 1px; height: card.tall * 1px;
+                    border-width: 1px; border-radius: 12px; background: white;
+                    border-color: card.selected ? #0d9488 : hover.has-hover ? #5eead4 : #e7e5e4;
+                    hover := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.item(card.idx,"open"); }
+                        Rectangle { x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 76px; border-radius: 7px; clip: true; background: #f5f5f4;
+                            if !card.ready: Icon { width: 28px; height: 28px; source: @image-url("../assets/Image.svg"); colorize: #d6d3d1; }
+                            if card.art >= 0: Poster { number: card.art; tone: card.tone; moving: card.kind == "GIF" && !root.detail && !root.zoom; caption: card.caption; }
+                            if card.art < 0: Image { y: 0px; source: card.photo; width: parent.width; height: parent.height - (card.caption != "" ? 25px : 0px); image-fit: contain; }
+                            if card.art < 0 && card.caption != "": Label { y: parent.height - 25px; height: 25px; width: parent.width - 12px; text: card.caption; font-weight: 700; horizontal-alignment: center; }
+                        }
+                        Rectangle { x: 11px; y: 11px; width: 38px; height: 19px; border-radius: 5px; background: card.selected ? #0d9488 : #1c1917a0;
+                            Label { text: root.batch ? (card.selected ? "已选" : "选择") : card.kind; color: white; font-weight: 700; font-size: 10px; horizontal-alignment: center; } }
+                        if hover.has-hover || card.fav: Btn { x: parent.width - (hover.has-hover ? 74px : 41px); y: 11px; width: 29px; height: 28px; symbol: @image-url("../assets/Star.svg"); amber: card.fav; hit => { root.item(card.idx,"star"); } }
+                        if hover.has-hover: Btn { x: parent.width - 41px; y: 11px; width: 29px; height: 28px; symbol: @image-url("../assets/Maximize2.svg"); hit => { root.item(card.idx,"zoom"); } }
+                        if hover.has-hover && !root.batch: Btn { x: 16px; y: parent.height - 108px; width: parent.width - 32px; symbol: @image-url("../assets/Copy.svg"); label: "一键快捷复制"; primary: true; hit => { root.item(card.idx,"copy"); } }
+                        Rectangle { y: parent.height - 60px; height: 1px; background: #f5f5f4; }
+                        Label { x: 12px; y: parent.height - 56px; width: parent.width - 62px; height: 20px; text: card.title; font-weight: 600; color: #292524; }
+                        Icon { x: parent.width - 41px; y: parent.height - 52px; width: 12px; height: 12px; source: @image-url("../assets/Flame.svg"); colorize: #f59e0b; }
+                        Label { x: parent.width - 27px; y: parent.height - 56px; height: 20px; text: card.used; color: #a8a29e; font-size: 10px; }
+                        HorizontalLayout { x: 12px; y: parent.height - 31px; width: parent.width - 24px; height: 19px; spacing: 4px; alignment: start;
+                            for tag in card.tags: Rectangle {
+                                width: min((card.wide * 1px - 56px) / max(1,card.tags.length), chip.preferred-width + 12px);
+                                border-radius: 4px; background: pick.has-hover ? #ccfbf1 : #f5f5f4;
+                                chip := Label { x: 5px; width: parent.width - 10px; text: "#" + tag; font-size: 10px; color: pick.has-hover ? #0f766e : #57534e; }
+                                pick := TouchArea { mouse-cursor: pointer; clicked => { root.tag(tag); } }
+                            }
+                            if card.extra > 0: Label { text: "+" + card.extra; color: #a8a29e; font-size: 10px; }
+                        }
+                    }
+                }
+                if root.count == 0: VerticalLayout { alignment: center; spacing: 15px;
+                    Label { text: root.total == 0 && !root.in-trash ? "表情库还是空的，导入图片或制作第一张梗图吧" : root.in-trash ? "回收站中没有匹配的表情" : "没有找到匹配的表情"; horizontal-alignment: center; font-size: 15px; }
+                    HorizontalLayout { alignment: center;
+                        Btn { width: 145px; label: root.total == 0 && !root.in-trash ? "导入或制作" : "重置全部筛选条件"; primary: true; hit => { root.action(root.total == 0 && !root.in-trash ? "source" : "reset"); } } }
+                }
+                if root.limit > 0: Rectangle {
+                    x: parent.width - 11px; width: 11px;
+                    bar := Rectangle {
+                        width: 6px; height: max(36px,parent.height * root.area-h / (root.area-h + root.limit));
+                        y: (parent.height - self.height) * root.offset / max(1,root.limit);
+                        border-radius: 3px; background: track.has-hover ? #a8a29e : #d6d3d1;
+                    }
+                    track := TouchArea {
+                        pointer-event(e) => { if e.kind == PointerEventKind.down { root.scroll-to(root.limit * ((self.mouse-y - bar.height / 2) / (self.height - bar.height))); } }
+                        moved => { if self.pressed { root.scroll-to(root.limit * ((self.mouse-y - bar.height / 2) / (self.height - bar.height))); } }
+                    }
+                }
+            }
+        }
+        if root.show-matches && root.matches.length > 0 && !root.detail && !root.zoom && root.panel == "": Rectangle {
+            TouchArea { y: 48px; height: parent.height - self.y; clicked => { root.show-matches = false; } }
+            TouchArea { x: 0px; y: 0px; width: search.x; height: 48px; clicked => { root.show-matches = false; } }
+            TouchArea { x: search.x + search.width; y: 0px; width: parent.width - self.x; height: 48px; clicked => { root.show-matches = false; } }
+            Rectangle {
+                x: search.x; y: 48px; width: max(192px, search.width); height: 12px + root.matches.length * 32px;
+                background: white; border-radius: 10px; border-color: #e7e5e4; border-width: 1px;
+                drop-shadow-blur: 12px; drop-shadow-color: #29252424; drop-shadow-offset-y: 4px;
+                for t[i] in root.matches: Rectangle {
+                    x: 6px; y: 6px + i * 32px; height: 32px; width: parent.width - 12px; border-radius: 6px;
+                    background: hit.has-hover ? #ccfbf1 : i == 0 ? #f0fdfa : white;
+                    Label { x: 10px; width: parent.width - 62px; text: "#" + t; color: #0f766e; font-weight: 600; }
+                    if i == 0: Label { x: parent.width - 46px; text: "回车"; color: #78716c; font-size: 11px; }
+                    hit := TouchArea { mouse-cursor: pointer; clicked => { root.choose-match(t); } }
+                }
+            }
+        }
+        if root.detail: Rectangle {
+            background: #1c191785;
+            TouchArea { clicked => { root.action("close"); } }
+            Rectangle {
+                width: root.import-count > 1 || root.art-index >= 0 ? min(1056px,parent.width - 28px) : root.import-count == 1 ? 844px : 820px; height: min(590px,parent.height - 48px);
+                private property <length> rail: root.import-count > 1 ? min(212px,self.width - 792px) : root.art-index >= 0 ? min(236px,self.width - 804px) : 0px; background: white; border-radius: 16px; clip: true;
+                TouchArea {}
+                if root.art-index >= 0: Rectangle {
+                    x: 0px; width: parent.rail; background: #fcfbfa;
+                    Label { x: 15px; y: 14px; height: 28px; text: "选择角色"; font-size: 14px; font-weight: 700; }
+                    for t[i] in root.template-names: Rectangle {
+                        width: (parent.width - 30px) / 2; height: 80px;
+                        x: 11px + mod(i,2) * (self.width + 8px); y: 52px + floor(i/2) * 88px;
+                        border-width: 1px; border-radius: 9px;
+                        border-color: i == root.art-index ? #0d9488 : #e7e5e4; background: i == root.art-index ? #e6fffa : tap.has-hover ? #f5f5f4 : white;
+                        Character { y: 2px; width: 58px; height: 55px; number: i; }
+                        Label { y: 55px; height: 21px; width: parent.width; text: t; font-size: 11px; horizontal-alignment: center; color: i == root.art-index ? #0f766e : #57534e; }
+                        tap := TouchArea { mouse-cursor: pointer; clicked => { root.choose-template(i); } }
+                    }
+                }
+                if root.import-count > 1: Rectangle {
+                    x: 0px; width: parent.rail;
+                    Label { x: 16px; y: 17px; height: 30px; font-size: 13px; font-weight: 700; text: "已选 " + root.import-selected + " / " + root.import-count; width: parent.width - 92px; }
+                    Btn { x: parent.width - 76px; y: 17px; width: 67px; height: 29px; flat: true; label: root.import-selected == root.import-count ? "取消全选" : "全选"; hit => {root.action("toggle-all");} }
+                    for row[i] in root.draft-rows: Rectangle {
+                        x: 9px; y: 58px + i * 62px; width: parent.width - 18px; height: 56px;
+                        border-radius: 9px; border-width: 1px; border-color: row.idx == root.import-index ? #60c4b4 : transparent;
+                        background: row.idx == root.import-index ? #edf9f6 : row-tap.has-hover ? #f7f7f6 : transparent;
+                        Rectangle {
+                            x: 9px; width: 40px; height: 40px; border-radius: 6px; clip: true; background: #f5f5f4;
+                            Image { width: parent.width; height: parent.height; source: row.photo; image-fit: contain; }
+                        }
+                        Label { x: 58px; y: 8px; width: parent.width - 89px; height: 21px; text: row.idx == root.import-index ? root.name : row.label; font-weight: 600; color: row.checked ? #292524 : #a8a29e; }
+                        Label { x: 58px; y: 29px; width: parent.width - 89px; height: 19px; font-size: 10px; color: #78716c; text: row.hint; }
+                        row-tap := TouchArea { mouse-cursor: pointer; clicked => {root.draft-click(row.idx,"goto");} }
+                        Rectangle { x: parent.width - 25px; y: 10px; width: 16px; height: 16px; border-radius: 4px; border-width: 1px; border-color: row.checked ? #0d9488 : #d6d3d1; background: row.checked ? #0d9488 : white;
+                            if row.checked: Icon { source: @image-url("../assets/Check.svg"); colorize: white; width: 13px; height: 13px; }
+                            TouchArea { mouse-cursor: pointer; clicked => {root.draft-click(row.idx,"toggle");} }
+                        }
+                        Btn { x: parent.width - 28px; y: 29px; width: 22px; height: 21px; flat: true; symbol: @image-url("../assets/X.svg"); hit => {root.draft-click(row.idx,"remove");} }
+                    }
+                    if root.import-count > 7: HorizontalLayout { y: 493px; height: 27px; alignment: center; spacing: 9px;
+                        Btn { width: 30px; height: 26px; label: "‹"; hit => {root.draft-click(max(0,root.draft-rows[0].idx - 7),"goto");} }
+                        Label { text: (floor(root.import-index / 7) + 1) + " / " + ceil(root.import-count / 7); color: #78716c; }
+                        Btn { width: 30px; height: 26px; label: "›"; hit => {root.draft-click(min(root.import-count - 1,root.draft-rows[0].idx + 7),"goto");} }
+                    }
+                    Rectangle { y: 518px; height: 1px; background: #efeeec; }
+                    Btn { y: 536px; height: 34px; width: parent.width - 28px; label: "添加图片"; symbol: @image-url("../assets/Plus.svg"); hit => {root.action("import");} }
+                }
+                if root.art-index >= 0: Rectangle {
+                    x: parent.rail; width: parent.width - 398px - parent.rail; background: #f5f5f4;
+                    Label { x: 24px; y: 18px; height: 26px; text: "实时预览"; font-weight: 600; }
+                    Segment { x: parent.width - 190px; y: 15px; width: 166px; options: ["静图 PNG","动图 GIF"]; selected: root.art-motion ? 1 : 0; pick(i) => { root.art-motion = i == 1; } }
+                    Poster { y: 66px; width: 340px; height: 374px; number: root.art-index; tone: root.tone; moving: root.art-motion && !root.zoom; caption: root.caption;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.zoom = true; } }
+                    }
+                    HorizontalLayout { y: 461px; height: 33px; alignment: center; spacing: 12px;
+                        Label { text: "底色"; color: #78716c; }
+                        for shade[i] in [#14b8a6,#fbbf24,#34d399,#fda4af,#e7dfd5]: Rectangle {
+                            width: 30px; height: 30px; border-radius: 15px; border-width: 2px; border-color: i == root.tone ? #0d9488 : transparent;
+                            Rectangle { width: 20px; height: 20px; border-radius: 10px; background: shade; }
+                            TouchArea { mouse-cursor: pointer; clicked => {root.tone = i;} }
+                        }
+                    }
+                    if !root.creating: HorizontalLayout { y: 536px; height: 36px; alignment: center; spacing: 10px;
+                        Btn {width: 148px; primary: true; label: "复制 PNG"; hit => {root.item(root.current,"copy");}}
+                        Btn {width: 148px; label: "复制 Markdown"; hit => {root.item(root.current,"markdown");}}
+                    }
+                    if root.creating: Label { y: 523px; height: 34px; text: "保存为可再次编辑的模板，复制时生成 PNG"; horizontal-alignment: center; color: #78716c; }
+                }
+                if root.import-count > 0: Rectangle {
+                    x: parent.rail; width: parent.width - 398px - parent.rail;
+                    background: root.backdrop == 0 ? #f7f6f4 : root.backdrop == 1 ? white : #292828;
+                    private property <color> ink: root.backdrop == 2 ? #e7e5e4 : #78716c;
+                    Label { x: 25px; y: 21px; height: 30px; text: "画布底色"; color: parent.ink; }
+                    for shade[i] in [#e8e6e2,#ffffff,#393738]: Rectangle {
+                        x: 82px + 28px * i; y: 24px; width: 23px; height: 23px; border-radius: 12px;
+                        border-width: 1.5px; border-color: root.backdrop == i ? #0d9488 : swatch.has-hover ? #99cfc6 : transparent;
+                        Rectangle { width: 16px; height: 16px; border-radius: 8px; background: shade; border-width: 1px; border-color: #78716c38; }
+                        swatch := TouchArea { mouse-cursor: pointer; clicked => {root.backdrop = i;} }
+                    }
+                    Btn { x: parent.width - 56px; y: 20px; width: 32px; symbol: @image-url("../assets/Maximize2.svg"); hit => {root.zoom = true;} }
+                    stage := Rectangle {
+                        x: 25px; y: 71px; width: parent.width - 50px; height: (root.import-count == 1 ? 424px : 402px) - (root.caption == "" ? 0px : 34px);
+                        private property <float> ratio: max(1,root.preview.width) / max(1,root.preview.height);
+                        if root.preview.width > 0: Rectangle {
+                            width: min(parent.width, parent.height * stage.ratio);
+                            height: min(parent.height, parent.width / stage.ratio);
+                            border-radius: 12px; clip: true;
+                            Image { width: parent.width; height: parent.height; source: root.preview; image-fit: contain; }
+                            TouchArea { mouse-cursor: pointer; clicked => {root.zoom = true;} }
+                        }
+                        if root.preview.width == 0: Label { text: "正在加载预览…"; color: #a8a29e; horizontal-alignment: center; }
+                    }
+                    if root.caption != "": Label { y: stage.y + stage.height + 5px; height: 28px; width: parent.width - 48px; text: root.caption; horizontal-alignment: center; font-weight: 700; font-size: 14px; color: root.backdrop == 2 ? white : #292524; }
+                    if root.import-count > 1: Label { y: 483px; width: parent.width - 40px; height: 22px; text: root.info; font-size: 11px; horizontal-alignment: center; color: parent.ink; }
+                    Rectangle { y: 518px; height: 1px; background: #78716c20; }
+                    if root.import-count == 1: Label { x: 25px; y: 536px; width: parent.width - 170px; height: 34px; text: root.info; font-size: 11px; color: parent.ink; }
+                    if root.import-count == 1: Btn { x: parent.width - 133px; y: 536px; width: 108px; height: 34px; label: "添加图片"; symbol: @image-url("../assets/Plus.svg"); hit => {root.action("import");} }
+                    if root.import-count > 1: HorizontalLayout {
+                        y: 536px; height: 33px; alignment: center; spacing: 8px;
+                        Btn { width: 30px; label: "‹"; hit => {root.action("prev");} }
+                        Label { width: 78px; text: (root.import-index + 1) + " / " + root.import-count; horizontal-alignment: center; color: root.backdrop == 2 ? white : #57534e; }
+                        Btn { width: 30px; label: "›"; hit => {root.action("next");} }
+                        Rectangle { width: 5px; }
+                        Btn { width: 109px; label: "批量分类与标签"; hit => {root.action("organize");} }
+                        if root.auto-status == "": Btn { width: 92px; label: "AI 识别全部"; hit => {root.action("batch-ai");} }
+                    }
+                }
+                if root.art-index < 0 && root.import-count == 0: Rectangle {
+                    x: parent.rail; width: parent.width - 398px - parent.rail; background: root.backdrop == 0 ? #f5f5f4 : root.backdrop == 1 ? white : #292524;
+                    Image { x: 18px; y: 48px; width: parent.width - 36px; height: parent.height - (root.caption == "" ? 116px : 147px); source: root.preview; image-fit: contain;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.zoom = true; } }
+                    }
+                    if root.caption != "": Label { y: parent.height - 95px; height: 27px; width: parent.width - 42px; text: root.caption; horizontal-alignment: center; font-weight: 700; font-size: 14px; color: root.backdrop == 2 ? white : #292524; }
+                    Label { x: 26px; y: 19px; height: 22px; text: "预览画布"; color: root.backdrop == 2 ? white : #78716c; font-weight: 600; }
+                    Segment { x: parent.width - 184px; y: 14px; width: 161px; options: ["暖灰","白色","深色"]; selected: root.backdrop; pick(i) => { root.backdrop = i; } }
+                    HorizontalLayout {
+                        y: parent.height - 54px; height: 36px; alignment: center; spacing: 10px;
+                        Btn { width: 164px; height: 36px; primary: true; label: "复制表情"; symbol: @image-url("../assets/Copy.svg"); hit => { root.item(root.current,"copy"); } }
+                        Btn { width: 132px; height: 36px; label: "复制 Markdown"; hit => { root.item(root.current,"markdown"); } }
+                    }
+                }
+                Rectangle {
+                    x: parent.width - 398px; width: 398px;
+                    private property <length> offset: root.import-count > 0 ? 0px : 20px;
+                    Rectangle { x: 0px; width: 1px; background: #efeeec; }
+                    Label { x: 25px; y: 19px; height: 32px; text: root.art-index >= 0 ? "梗图工坊" : root.import-count > 0 ? "导入表情" : "编辑表情"; font-size: 18px; font-weight: 700; color: #292524; }
+                    if root.art-index < 0: Rectangle {
+                        x: root.auto-status == "" ? 240px : 183px; width: root.auto-status == "" ? 91px : 148px; y: 20px; height: 30px;
+                        border-radius: 9px; background: ai.has-hover ? #d8f5ef : #eefaf7; border-width: 1px; border-color: #c6eee5;
+                        HorizontalLayout { alignment: center; spacing: 5px;
+                            Rectangle { width: 15px; Icon { source: @image-url("../assets/Sparkles.svg"); colorize: #0f766e; } }
+                            Label { max-width: parent.width - 28px; text: root.auto-status != "" ? root.auto-status : root.has-advice ? "AI 建议" : "AI 识别"; color: #0f766e; font-weight: 600; }
+                        }
+                        ai := TouchArea { mouse-cursor: pointer; clicked => {root.action(root.auto-status != "" ? "stop-auto" : "recognize");} }
+                    }
+                    Btn { x: 343px; y: 19px; width: 32px; flat: true; symbol: @image-url("../assets/X.svg"); hit => { root.action("close"); } }
+                    if root.import-count == 0: Label { x: 25px; y: 52px; height: 20px; text: root.art-index >= 0 ? root.template-names[root.art-index] + "   ·   360 × 396" : root.info; color: #78716c; font-size: 11px; }
+                    Label { x: 25px; y: 68px + parent.offset; height: 20px; text: "表情名称"; font-weight: 600; }
+                    Field { x: 25px; y: 94px + parent.offset; width: 348px; height: 36px; value <=> root.name; placeholder: "输入表情名称"; edited(v) => { root.action("suggest"); } }
+                    Label { x: 25px; y: 142px + parent.offset; height: 20px; text: "底部金句"; font-weight: 600; }
+                    Label { x: 81px; y: 142px + parent.offset; height: 20px; text: "选填"; font-size: 11px; color: #a8a29e; }
+                    Field { x: 25px; y: 168px + parent.offset; width: 348px; height: 36px; value <=> root.caption; placeholder: "给表情加一句配文"; }
+                    Label { x: 25px; y: 216px + parent.offset; height: 20px; text: "所属分类"; font-weight: 600; }
+                    ComboBox { x: 25px; y: 242px + parent.offset; width: 348px; height: 36px; model: root.choices; current-index <=> root.choice; }
+                    Label { x: 25px; y: 291px + parent.offset; height: 20px; text: "关联标签"; font-weight: 600; }
+                    if root.tag-chips.length > 0: Label { x: 82px; y: 291px + parent.offset; height: 20px; text: root.tag-chips.length; font-size: 11px; color: #78716c; }
+                    tags-box := Rectangle {
+                        x: 25px; y: 319px + parent.offset; width: 348px;
+                        height: root.tag-chips.length == 0 ? 36px : 47px + selected-tags-flow.height;
+                        border-width: 1px; border-color: tag-search.focused ? #14b8a6 : #e7e5e4; border-radius: 8px;
+                        selected-tags-flow := TagFlow {
+                            x: 8px; y: 8px; width: parent.width - 16px; height: min(53px,self.rows-height); selected: true;
+                            items: root.tag-chips; pick(t) => {root.remove-chip(t);}
+                        }
+                        tag-search := Field { x: 2px; y: parent.height - 34px; width: parent.width - 4px; border-width: 0px; search: true; value <=> root.tag-input; placeholder: "搜索或输入标签，回车添加"; edited(v) => { root.action("suggest"); } submit => { root.action("append"); } }
+                    }
+                    Label { x: 25px; y: tags-box.y + tags-box.height + 11px; height: 24px; text: root.tag-input == "" ? "推荐" : "匹配"; font-size: 11px; color: #78716c; }
+                    TagFlow { x: 65px; y: tags-box.y + tags-box.height + 11px; width: 308px; height: 53px; items: root.suggestions;
+                        pick(t) => {root.tag-input = t; root.action("append");}
+                    }
+                    if root.suggestions.length == 0: Label { x: 65px; y: tags-box.y + tags-box.height + 11px; height: 24px; color: #a8a29e; text: root.tag-input == "" ? "暂无推荐" : "按回车添加新标签"; }
+                    if root.import-count > 0 && root.match-info != "" && !root.scanning: Label {
+                        x: 25px; width: 348px; y: 489px; height: 21px; text: root.match-info; font-size: 11px; color: #b45309;
+                    }
+                    if root.import-count > 0 && !root.scanning && root.match-info == "" && root.include: Rectangle {
+                        x: 25px; y: 535px; width: 95px; height: 36px;
+                        Rectangle { x: 0px; width: 14px; height: 14px; border-radius: 7px; background: #e0f5ef; Icon { source: @image-url("../assets/Check.svg"); width: 11px; height: 11px; colorize: #0f766e; } }
+                        Label { x: 19px; text: "未发现重复"; font-size: 11px; color: #78716c; }
+                    }
+                    if root.import-count == 1 && !root.scanning && (!root.include || root.match-info != ""): Rectangle {
+                        x: 25px; y: 535px; width: 95px; height: 36px;
+                        Rectangle { x: 0px; width: 16px; height: 16px; border-radius: 4px; background: root.include ? #0d9488 : white; border-width: 1px; border-color: root.include ? #0d9488 : #d6d3d1;
+                            if root.include: Icon { width: 13px; height: 13px; source: @image-url("../assets/Check.svg"); colorize: white; }
+                        }
+                        Label { x: 22px; text: "选中此图"; }
+                        TouchArea { mouse-cursor: pointer; clicked => {root.action("skip");} }
+                    }
+                    Rectangle { y: 518px; height: 1px; background: #efeeec; }
+                    Btn { x: root.import-count > 0 ? 129px : 25px; y: 535px; width: 88px; height: 36px; label: "取消"; hit => { root.action("close"); } }
+                    if root.import-count == 0 && !root.creating: Btn { x: 126px; y: 535px; width: 90px; height: 36px; amber: !root.in-trash; active: root.in-trash; label: root.in-trash ? "恢复表情" : "删除表情"; hit => {root.action(root.in-trash ? "restore-memes" : "remove-memes");} }
+                    Btn {
+                        x: 227px; y: 535px; width: 146px; height: 36px;
+                        private property <bool> blocked: root.import-count > 0 && (root.scanning || root.import-selected == 0 || root.auto-status != "");
+                        primary: !self.blocked;
+                        opacity: self.blocked ? 0.65 : 1;
+                        symbol: @image-url("../assets/Check.svg");
+                        label: root.creating ? "保存到表情库" : root.import-count == 0 ? "保存修改" :
+                            root.scanning ? "查重中…" : root.auto-status != "" ? "识别中…" :
+                            root.import-selected == 0 ? "请先勾选图片" : root.import-count == 1 ? "确认导入" : "确认导入 " + root.import-selected + " 张";
+                        hit => { if !self.blocked {root.action("save");} }
+                    }
+                }
+            }
+        }
+        if root.zoom: Rectangle {
+            background: #1c1917fa;
+            if root.art-index >= 0: Poster { width: (parent.height - 84px) / 1.1; height: parent.height - 84px; number: root.art-index; tone: root.tone; moving: root.art-motion; caption: root.caption; }
+            if root.art-index < 0: Image { source: root.preview; width: parent.width - 64px; height: parent.height - 64px; image-fit: contain; }
+            TouchArea { mouse-cursor: pointer; clicked => { root.action("escape"); } }
+            if root.import-count == 0 && !root.creating: Btn { x: parent.width - 201px; y: 16px; width: 136px; primary: true; label: root.art-index >= 0 ? "复制描述" : "复制表情"; symbol: @image-url("../assets/Copy.svg"); hit => { root.item(root.current,"copy"); } }
+            Btn { x: parent.width - 55px; y: 16px; width: 34px; symbol: @image-url("../assets/X.svg"); hit => { root.action("escape"); } }
+        }
+        if root.panel == "qq": Rectangle {
+            background: #1c191774;
+            TouchArea {}
+            Rectangle {
+                width: 896px; height: 606px; border-radius: 16px; background: white;
+                Label { x: 24px; y: 14px; height: 32px; text: "QQ 表情库"; font-weight: 700; font-size: 17px; }
+                Label { x: 128px; y: 16px; height: 30px; width: 570px; text: root.qq-status; color: #78716c; }
+                Btn { x: 711px; y: 14px; width: 108px; label: "更换数据库"; hit => {root.qq-action("choose",0);} }
+                Btn { x: 840px; y: 14px; width: 32px; flat: true; symbol: @image-url("../assets/X.svg"); hit => {root.action("dismiss");} }
+                Segment { x: 24px; y: 57px; width: 450px; options: root.qq-formats; selected: root.qq-filter; pick(i) => {root.qq-action("filter",i);} }
+                Btn { x: 592px; y: 57px; width: 78px; label: "上一页"; hit => {root.qq-action("prev",0);} }
+                Label { x: 670px; y: 57px; height: 32px; width: 124px; horizontal-alignment: center; text: root.qq-page + " / " + root.qq-pages; }
+                Btn { x: 794px; y: 57px; width: 78px; label: "下一页"; hit => {root.qq-action("next",0);} }
+                if root.qq-rows.length == 0: Label { text: root.qq-busy ? "读取中…" : "当前没有可显示的表情"; horizontal-alignment: center; color: #78716c; }
+                for row[i] in root.qq-rows: Rectangle {
+                    x: 24px + mod(i,10) * 85px; y: 101px + floor(i/10) * 70px; width: 80px; height: 65px; border-radius: 8px;
+                    border-width: row.checked ? 2px : 1px; border-color: row.checked ? #0d9488 : over.has-hover ? #5eead4 : #e7e5e4;
+                    background: row.checked ? #f0fdfa : #fafaf9;
+                    Image { source: row.photo; width: 72px; height: 57px; image-fit: contain; }
+                    if row.photo.width == 0: Label { text: row.loaded ? row.hint : "…"; horizontal-alignment: center; color: #a8a29e; }
+                    if row.checked: Rectangle { x: 58px; y: 4px; width: 18px; height: 18px; border-radius: 5px; background: #0d9488; Icon { source: @image-url("../assets/Check.svg"); width: 14px; height: 14px; colorize: white; } }
+                    over := TouchArea { mouse-cursor: pointer; clicked => {root.qq-action("select",row.idx);} }
+                }
+                Rectangle { y: 529px; height: 1px; background: #e7e5e4; }
+                Btn { x: 24px; y: 550px; width: 84px; label: "全选本页"; hit => {root.qq-action("page",0);} }
+                Btn { x: 116px; y: 550px; width: 84px; label: "清空选择"; hit => {root.qq-action("clear",0);} }
+                Label { x: 218px; y: 541px; height: 22px; text: "已选 " + root.qq-selected + " 张 · 跨页保留选择"; font-weight: 600; color: #0f766e; }
+                Label { x: 218px; y: 565px; height: 22px; text: root.automatic ? "查重后自动发送勾选图片预览和全部图库标签给识图服务" : "只读提取原图，审核时可手动识别，确认后入库"; color: #78716c; }
+                Btn { x: 628px; y: 550px; width: 78px; label: "取消"; hit => {root.action("dismiss");} }
+                Btn { x: 716px; y: 550px; width: 156px; primary: true; label: root.qq-busy ? "处理中…" : "进入导入审核"; hit => {root.qq-action("stage",0);} }
+            }
+        }
+        if root.panel == "tag-manager": Rectangle {
+            background: #1c191785;
+            TouchArea { clicked => { root.manage-tags("back",""); } }
+            Rectangle {
+                width: 800px; height: 572px; background: white; border-radius: 16px; clip: true;
+                TouchArea {}
+                Rectangle { x: 24px; y: 16px; width: 34px; height: 34px; border-radius: 10px; background: #e4f6f1;
+                    Icon { source: @image-url("../assets/Tag.svg"); colorize: #0f766e; width: 19px; height: 19px; }
+                }
+                Label { x: 69px; y: 16px; height: 34px; text: "标签管理"; color: #292524; font-size: 17px; font-weight: 700; }
+                Label { x: 154px; y: 16px; height: 34px; text: "共 " + root.library-tag-count + " 个标签"; color: #78716c; }
+                if root.can-undo-tags: Btn { x: 616px; y: 17px; width: 118px; label: "撤销上次操作"; hit => {root.manage-tags("undo","");} }
+                Btn { x: 746px; y: 17px; width: 32px; flat: true; symbol: @image-url("../assets/X.svg"); hit => {root.manage-tags("back","");} }
+                Rectangle { y: 65px; height: 1px; background: #eceae8; }
+                Field { x: 24px; y: 85px; width: 268px; height: 34px; search: true; placeholder: "搜索标签"; value <=> root.manager-query;
+                    edited(t) => {tag-scroll.content-y = 0px; root.manage-tags("filter","");}
+                }
+                ComboBox { x: 302px; y: 85px; width: 118px; height: 34px; model: ["使用最多","使用最少","按名称"]; current-index <=> root.manager-sort;
+                    selected(v) => {root.manager-sort = self.current-index; tag-scroll.content-y = 0px; root.manage-tags("filter","");}
+                }
+                for title[i] in ["全部标签","疑似重复  " + root.similar-count]: Rectangle {
+                    x: i == 0 ? 24px : 102px; y: 128px; width: i == 0 ? 58px : 110px; height: 38px;
+                    private property <bool> active: root.similar-only == (i == 1);
+                    Label { x: 0px; text: title; font-size: 13px; font-weight: parent.active ? 700 : 500; color: parent.active || tab-tap.has-hover ? #0f766e : #78716c; }
+                    if self.active: Rectangle { x: 0px; y: 35px; height: 3px; width: parent.width - (i == 0 ? 4px : 22px); border-radius: 2px; background: #0d9488; }
+                    tab-tap := TouchArea { mouse-cursor: pointer; clicked => {root.similar-only = i == 1; tag-scroll.content-y = 0px; root.manage-tags("filter","");} }
+                }
+                Label { x: 306px; y: 128px; width: 114px; height: 38px; text: root.similar-only ? "建议保留" : "使用图片数"; horizontal-alignment: right; color: #78716c; font-size: 11px; }
+                Rectangle { x: 24px; y: 166px; width: 396px; height: 1px; background: #eeedeb; }
+                tag-scroll := Flickable {
+                    x: 16px; y: 175px; height: 378px; width: 412px; content-width: self.width;
+                    content-height: max(self.height, root.managed-tags.length * 42px);
+                    changed content-height => { self.content-y = clamp(self.content-y, self.height - self.content-height, 0px); }
+                    for tag[i] in root.managed-tags: Rectangle {
+                        x: 0px; y: i * 42px; width: 412px; height: 39px; border-radius: 8px;
+                        background: tag.selected ? #e6f7f2 : tag-tap.has-hover ? #f7f6f5 : transparent;
+                        Rectangle { x: 10px; width: 16px; height: 16px; border-radius: 5px; background: tag.selected ? #0d9488 : white; border-width: 1px; border-color: tag.selected ? #0d9488 : #d6d3d1;
+                            if tag.selected: Icon { source: @image-url("../assets/Check.svg"); colorize: white; width: 13px; height: 13px; }
+                        }
+                        Icon { x: 38px; width: 13px; height: 13px; source: @image-url("../assets/Hash.svg"); colorize: tag.selected ? #0d9488 : #a8a29e; }
+                        Label { x: 56px; width: root.similar-only ? 90px : 261px; text: tag.label; color: tag.selected ? #0f766e : #292524; font-size: 13px; font-weight: 600; }
+                        Label { x: root.similar-only ? 145px : 334px; width: root.similar-only ? 42px : 66px; text: tag.amount; horizontal-alignment: right; color: #78716c; }
+                        if root.similar-only: Label { x: 203px; text: "→"; color: #a8a29e; font-size: 15px; }
+                        if root.similar-only: Label { x: 239px; width: 95px; text: "#" + tag.related; color: #0f766e; font-weight: 600; }
+                        if root.similar-only: Label { x: 335px; width: 65px; text: tag.related-count; color: #78716c; horizontal-alignment: right; }
+                        tag-tap := TouchArea { mouse-cursor: pointer; clicked => {root.manage-tags("toggle",tag.label);} }
+                    }
+                    if root.managed-tags.length == 0: Label { text: root.manager-query != "" ? "没有匹配的标签" : root.similar-only ? "没有发现疑似重复的标签" : "图库中暂无标签"; color: #78716c; horizontal-alignment: center; }
+                }
+                if tag-scroll.content-height > tag-scroll.height: Rectangle {
+                    x: 430px; y: tag-scroll.y; height: tag-scroll.height; width: 12px;
+                    private property <length> distance: max(1px, tag-scroll.content-height - tag-scroll.height);
+                    tag-thumb := Rectangle {
+                        width: 5px; border-radius: 3px; background: tag-track.has-hover ? #a8a29e : #d6d3d1;
+                        height: max(30px, parent.height * (tag-scroll.height / tag-scroll.content-height));
+                        y: (parent.height - self.height) * clamp(-tag-scroll.content-y / parent.distance,0,1);
+                    }
+                    tag-track := TouchArea {
+                        function jump() { tag-scroll.content-y = -parent.distance * clamp((self.mouse-y - tag-thumb.height / 2) / max(1px,self.height - tag-thumb.height),0,1); }
+                        pointer-event(e) => { if e.kind == PointerEventKind.down { self.jump(); } }
+                        moved => { if self.pressed {self.jump();} }
+                    }
+                }
+                Rectangle { x: 444px; y: 66px; width: 356px; height: 506px; background: #faf9f7;
+                    Label { x: 24px; y: 19px; height: 26px; text: "已选标签   " + root.chosen-tags.length; font-size: 13px; font-weight: 700; }
+                    if root.chosen-tags.length > 0: Btn { x: 288px; y: 19px; width: 48px; height: 26px; flat: true; label: "清空"; hit => {root.manage-tags("clear","");} }
+                    TagFlow { x: 24px; y: 56px; width: 308px; height: 82px; selected: true; items: root.chosen-tags; pick(t) => {root.manage-tags("toggle",t);} }
+                    if root.chosen-tags.length == 0: Label { x: 24px; y: 54px; width: 304px; height: 42px; wrap: word-wrap; text: root.similar-only ? "勾选左侧的短标签，核对建议后再合并。" : "从左侧勾选标签。搜索或切换列表时会保留选择。"; color: #78716c; }
+                    Segment { x: 24px; y: 150px; width: 308px; height: 36px; options: ["合并","重命名","删除"]; selected: root.manager-mode; pick(i) => {root.manager-mode = i; root.manage-tags("mode","");} }
+                    if root.manager-mode != 2: Label { x: 24px; y: 203px; height: 21px; font-weight: 600; text: root.manager-mode == 0 ? "合并到" : "新标签名称"; }
+                    if root.manager-mode != 2: Field { x: 24px; y: 231px; width: 308px; height: 34px; search: root.manager-mode == 0; value <=> root.manager-target; placeholder: root.manager-mode == 0 ? "搜索要保留的标签" : "输入一个新名称";
+                        edited(t) => {root.manage-tags("target","");} submit => {root.manage-tags("preview","");}
+                    }
+                    if root.manager-mode == 0: TagFlow { x: 24px; y: 275px; width: 308px; height: 53px; items: root.target-options; pick(t) => {root.manager-target = t; root.manage-tags("target","");} }
+                    if root.manager-mode == 0 && root.target-options.length == 0: Label { x: 24px; y: 275px; height: 26px; text: "未匹配到其他标签"; color: #78716c; }
+                    if root.manager-mode == 1: Label { x: 24px; y: 275px; width: 308px; height: 45px; wrap: word-wrap; color: #78716c; text: "一次只能重命名一个标签。若名称已存在，请使用合并。"; }
+                    if root.manager-mode == 2: Rectangle { x: 24px; y: 209px; width: 308px; height: 85px; border-radius: 9px; background: #fff0ea;
+                        Icon { x: 15px; y: 17px; source: @image-url("../assets/Trash.svg"); colorize: #c2410c; }
+                        Label { x: 42px; width: 248px; height: 68px; text: "从所有使用这些标签的表情中移除标签，图片和其他标签都会保留。"; color: #9a3412; wrap: word-wrap; }
+                    }
+                    Label { x: 24px; y: 341px; width: 308px; height: 44px; text: "对独立版全部分类生效，不含回收站。\n原版图库保持不变。"; color: #78716c; font-size: 11px; wrap: word-wrap; }
+                    Label { x: 24px; y: 391px; height: 38px; width: 308px; text: root.manager-note; color: #0f766e; wrap: word-wrap; font-weight: 600; }
+                    Btn { x: 24px; y: 444px; width: 308px; height: 38px; primary: true; label: ["预览合并","预览重命名","预览删除"][root.manager-mode]; hit => {root.manage-tags("preview","");} }
+                }
+            }
+            if root.tag-confirm: Rectangle {
+                background: #1c191769;
+                TouchArea {clicked => {root.manage-tags("back","");}}
+                Rectangle { width: 458px; height: 240px + review-tags.height; background: white; border-radius: 15px;
+                    TouchArea {}
+                    Label { x: 25px; y: 19px; height: 30px; font-size: 17px; font-weight: 700; text: ["确认合并标签","确认重命名","确认删除标签"][root.manager-mode]; }
+                    Label { x: 25px; y: 59px; height: 22px; width: 408px; text: "将更新 " + root.review-amount + " 张表情，涉及 " + root.review-sources.length + " 个标签"; font-weight: 600; }
+                    review-tags := TagFlow { x: 25px; y: 92px; width: 408px; height: clamp(self.rows-height,24px,140px); items: root.review-sources; selected: true; read-only: true; }
+                    Label { x: 25px; y: parent.height - 141px; height: 28px; width: 408px; font-weight: 700; color: root.manager-mode == 2 ? #b91c1c : #0f766e; text: root.manager-mode == 2 ? "仅移除标签，保留所有图片" : (root.manager-mode == 0 ? "合并到   #" : "新名称   #") + root.review-target; }
+                    Label { x: 25px; y: parent.height - 112px; height: 34px; width: 408px; color: #78716c; wrap: word-wrap; text: root.manager-mode == 0 ? "其中 " + root.review-overlap + " 张已有目标标签，合并后每张只保留一个。" : "不修改回收站和原版图库。管理窗口关闭前可撤销上次操作。"; }
+                    Btn { x: 207px; y: parent.height - 60px; width: 87px; height: 36px; label: "返回"; hit => {root.manage-tags("back","");} }
+                    Btn { x: 305px; y: parent.height - 60px; width: 128px; height: 36px; primary: true; background: root.manager-mode == 2 ? #c24136 : #0d9488; label: ["确认合并","确认重命名","确认删除"][root.manager-mode]; hit => {root.manage-tags("apply","");} }
+                }
+            }
+        }
+        if root.panel == "saving": Rectangle {
+            background: #1c191774; TouchArea {}
+            Rectangle {width: 350px; height: 112px; border-radius: 14px; background:white;
+                Label { x:24px; y:19px; height:30px; font-weight:600; text:"正在保存  " + root.saved-count + " / " + root.import-selected; }
+                Rectangle { y:66px; width:302px; height:8px; border-radius:4px; background:#e7e5e4;
+                    Rectangle {x:0px; width:parent.width * root.saved-count / max(root.import-selected,1); border-radius:4px; background:#0d9488;}
+                }
+            }
+        }
+        if root.panel != "" && root.panel != "qq" && root.panel != "saving" && root.panel != "tag-manager": Rectangle {
+            background: #1c191774;
+            TouchArea { clicked => {root.action("dismiss");} }
+            Rectangle {
+                width: 456px; height: root.panel == "source" ? 332px : root.panel == "organize" ? 293px : root.panel == "settings" ? 572px : root.panel == "advice" ? 338px : root.panel == "help" ? 362px : (root.panel == "confirm-ai" || root.panel == "confirm-batch") ? 284px : 220px;
+                border-radius: 16px; background: #ffffff;
+                TouchArea {}
+                Label { x: 26px; y: 20px; height: 28px; font-weight: 700; font-size: 17px; color: #292524;
+                    text: root.panel == "source" ? "导入表情" : root.panel == "remove-memes" ? "移至回收站" : root.panel == "organize" ? "批量整理 · " + (root.import-count > 0 ? root.import-selected : root.picked) + " 张" : root.panel == "category" ? (root.edit-index < 0 ? "新建分类" : "管理分类") : root.panel == "delete" ? "删除空分类" : root.panel == "settings" ? "智能标签设置" : root.panel == "advice" ? "AI 建议" : root.panel == "help" ? "快捷键与使用技巧" : root.panel == "confirm-batch" ? "识别勾选的图片" : "识别当前图片";
+                }
+                Btn { x: 398px; y: 18px; width: 32px; flat: true; symbol: @image-url("../assets/X.svg"); hit => {root.action("dismiss");} }
+                if root.panel == "source": Rectangle {
+                    x: 26px; y: 61px; width: 404px; height: 257px;
+                    Btn { y: 166px; width: parent.width; height: 42px; label: "梗图工坊"; symbol: @image-url("../assets/Sparkles.svg"); hit => {root.action("compose");} }
+                    Label { y: 212px; height: 24px; width:parent.width; text:"选择角色、底色和金句，制作自己的表情"; color:#78716c; }
+                    Btn { y: 0px; width: parent.width; height: 42px; label: "选择本地图片"; symbol: @image-url("../assets/Image.svg"); primary: true; hit => {root.action("import");} }
+                    Label { y: 45px; height: 26px; width: parent.width; text: "支持 JPG、PNG、GIF、WebP，也可以直接拖入窗口"; color: #78716c; }
+                    Btn { x: 0px; y: 84px; width: root.has-qq-path ? 199px : parent.width; height: 42px; label: "选择 QQ 表情库"; active: true; symbol: @image-url("../assets/Folder.svg"); hit => {root.qq-action("choose",0);} }
+                    if root.has-qq-path: Btn { x: 207px; y: 84px; width: 197px; height: 42px; label: "打开上次的 QQ 表情库"; hit => {root.qq-action("last",0);} }
+                    Label { y: 129px; height: 26px; width: parent.width; text: "只读浏览旧版 QQ 的 CustomFace.db，支持分页多选"; color: #78716c; }
+                }
+                if root.panel == "remove-memes": Rectangle {
+                    x: 26px; y: 60px; width: 404px; height: 146px;
+                    Label { y: 0px; height: 25px; width: parent.width; font-weight: 600; text: root.detail ? "移除「" + root.name + "」？" : "将选中的 " + root.picked + " 张表情移至回收站？"; }
+                    Label { y: 33px; height: 48px; width: parent.width; text: "仅在独立版中移除，保留图片文件。可在左侧回收站恢复。未保存的编辑不会保留。"; wrap: word-wrap; color: #78716c; }
+                    Btn { x: 192px; y: 101px; width: 88px; label: "取消"; hit => {root.action("dismiss");} }
+                    Btn { x: 290px; y: 101px; width: 114px; label: "移至回收站"; amber: true; hit => {root.action("remove-memes");} }
+                }
+                if root.panel == "organize": Rectangle {
+                    x: 26px; y: 60px; width: 404px; height: 216px;
+                    Label { x: 0px; y: 0px; height: 22px; text: "移入分类"; font-weight: 600; }
+                    ComboBox { y: 28px; width: parent.width; height: 34px; model: root.organize-options; current-index <=> root.organize-choice; }
+                    Label { x: 0px; y: 78px; height: 22px; text: "追加标签 · 不覆盖现有标签"; font-weight: 600; }
+                    Field { y: 106px; width: parent.width; height: 34px; value <=> root.organize-tags; placeholder: "多个标签用逗号分隔"; }
+                    Btn { x: 186px; y: 174px; width: 88px; label: "取消"; hit => {root.action("dismiss");} }
+                    Btn { x: 284px; y: 174px; width: 120px; label: "应用到所选"; primary: true; hit => {root.action("apply-organize");} }
+                }
+                if root.panel == "category": Rectangle {
+                    x: 26px; y: 60px; width: 404px; height: 146px;
+                    Label { x: 0px; y: 0px; height: 22px; text: "分类名称 · 最多 24 个字符"; color: #78716c; }
+                    Field { y: 29px; width: parent.width; height: 36px; placeholder: "例如：节日祝福"; value <=> root.category-name; submit => {root.action("cat-save");} }
+                    if root.edit-index >= 0: Btn { x: 0px; y: 101px; width: 93px; label: "删除分类"; amber: true; hit => {root.panel = "delete";} }
+                    Btn { x: 204px; y: 101px; width: 88px; label: "取消"; hit => {root.action("dismiss");} }
+                    Btn { x: 302px; y: 101px; width: 102px; label: root.edit-index < 0 ? "创建" : "保存"; primary: true; hit => {root.action("cat-save");} }
+                }
+                if root.panel == "delete": Rectangle {
+                    x: 26px; y: 60px; width: 404px; height: 146px;
+                    Label { x: 0px; y: 0px; height: 30px; width: 400px; text: "从独立版移除「" + root.categories[root.edit-index].label + "」？"; font-size: 14px; }
+                    Label { x: 0px; y: 36px; height: 24px; text: "仅空分类可以删除，原图库保持不变。"; color: #78716c; }
+                    Btn { x: 204px; y: 101px; width: 88px; label: "返回"; hit => {root.panel = "category";} }
+                    Btn { x: 302px; y: 101px; width: 102px; label: "确认删除"; amber: true; hit => {root.action("cat-delete");} }
+                }
+                if root.panel == "settings": Rectangle {
+                    x: 26px; y: 60px; width: 404px; height: 500px;
+                    Btn { x: 0px; y: 0px; width: 196px; label: root.ai-enabled ? "图片识别 · 已开启" : "图片识别 · 已关闭"; active: root.ai-enabled; hit => {root.ai-enabled = !root.ai-enabled;} }
+                    Btn { x: 208px; y: 0px; width: 196px; label: root.ai-auto ? "导入自动识别 · 开" : "导入自动识别 · 关"; active: root.ai-auto && root.ai-enabled; hit => {root.ai-auto = !root.ai-auto;} }
+                    Label { x: 0px; y: 44px; height: 21px; text: "模型服务"; font-weight: 600; }
+                    ComboBox { x: 0px; y: 69px; width: 156px; height: 32px; model: ["本地 LM Studio","通义千问 VL","智谱 GLM-4V","自定义接口","OpenAI","Google Vertex AI"]; current-index <=> root.provider; selected(v) => {root.provider = self.current-index;root.action("select-provider");} }
+                    Label { x: 164px; y: 44px; height: 21px; text: "视觉模型 ID"; font-weight: 600; }
+                    Field { x: 164px; y: 69px; width: 240px; value <=> root.ai-model; placeholder: "视觉模型 ID"; edited(v) => {root.action("url-changed");} }
+                    Label { x: 0px; y: 113px; height: 21px; text: root.vertex ? "Google Cloud 项目 ID" : "接口地址"; font-weight: 600; }
+                    if root.vertex: Label { x: 253px; y: 113px; height: 21px; text: "区域"; font-weight: 600; }
+                    if root.vertex: Field { x: 0px; y: 138px; width: 243px; value <=> root.vertex-project; placeholder: "选择凭证后可自动填入"; edited(v) => {root.clear-key=false;root.action("url-changed");} }
+                    if root.vertex: Field { x: 253px; y: 138px; width: 151px; value <=> root.vertex-location; placeholder: "global"; edited(v) => {root.clear-key=false;root.action("url-changed");} }
+                    if root.provider == 4: Rectangle { y: 138px; height: 32px; border-radius: 7px; background: #f7f7f6; Label { x: 10px; text: root.ai-url; color: #78716c; } }
+                    if root.provider < 4: Field { y: 138px; width: parent.width; value <=> root.ai-url; placeholder: "http://127.0.0.1:1234/v1"; edited(v) => {root.ai-key = "";root.clear-key = false;root.action("url-changed");} }
+                    Label { x: 0px; y: 182px; height: 21px; text: root.vertex ? "Google 凭证 · Windows 加密保存" : "API 密钥 · Windows 加密保存"; font-weight: 600; }
+                    if root.vertex: Btn { x: 0px; y: 207px; width: 129px; label: root.google-ready || root.ai-stored ? "更换 JSON" : "选择 JSON"; symbol: @image-url("../assets/Folder.svg"); hit => {root.action("pick-google");} }
+                    if root.vertex: Label { x: 139px; y: 207px; height: 32px; width: root.ai-stored ? 163px : 265px; color: #78716c; text: root.google-ready ? "已选择，待保存" : root.clear-key ? "保存后移除凭证" : root.ai-stored ? "已加密保存" : "服务账号或 gcloud 用户凭证"; }
+                    if !root.vertex: Field { x: 0px; y: 207px; width: root.ai-stored ? 306px : 404px; value <=> root.ai-key; secret: true; placeholder: root.clear-key ? "保存后移除密钥" : root.ai-stored ? "已保存 · 留空保留，输入可替换" : root.ai-required ? "请填写 API 密钥，保存后即可识别" : "本机服务通常可留空"; edited(v) => {root.clear-key=false;root.action("url-changed");} }
+                    if root.ai-stored && !root.google-ready: Btn { x: 314px; y: 207px; width: 90px; label: root.clear-key ? "撤销移除" : "移除凭证"; amber: root.clear-key; hit => {root.ai-key="";root.clear-key = !root.clear-key;} }
+                    Label { x: 0px; y: 251px; height: 22px; text: "每张最多标签数"; font-weight: 600; }
+                    Label { x: 208px; y: 251px; height: 22px; text: "同时识别图片数"; font-weight: 600; }
+                    ComboBox { x: 0px; y: 276px; width: 196px; height: 32px; model: ["1","2","3","4","5","6","7","8"]; current-index: root.limit-tags - 1; selected(v) => {root.limit-tags=self.current-index+1;} }
+                    ComboBox { x: 208px; y: 276px; width: 196px; height: 32px; model: ["1","2","3","4","5","6","7","8"]; current-index: root.limit-jobs - 1; selected(v) => {root.limit-jobs=self.current-index+1;} }
+                    Label { x: 0px; y: 320px; height: 24px; text: "识别时发送图库全部 " + root.library-tag-count + " 个标签（已去重）"; font-weight: 600; color: #0f766e; }
+                    Rectangle { y: 355px; height: 50px; width: parent.width; border-radius: 7px; background: #f0fdfa;
+                        Label { x: 10px; width: parent.width - 20px; color: #115e59; wrap: word-wrap; text: root.ai-enabled && root.ai-required && root.ai-key == "" && !root.google-ready && (!root.ai-stored || root.clear-key) ? (root.vertex ? "请从本机选择 Google Cloud JSON 凭证并核对项目和区域。测试连接仅发送生成的色块。" : "该服务需要 API 密钥。测试连接仅发送生成的色块。") : root.ai-enabled && root.ai-auto ? "导入查重后，自动发送勾选图片的压缩预览和全部图库标签。测试连接仅发送生成的色块。" : "手动识别前会确认发送目标。测试连接仅发送生成的色块。"; }
+                    }
+                    Label { x: 0px; y: 411px; height: 36px; width: parent.width; color: #0f766e; text: root.ai-status; wrap: word-wrap; }
+                    Btn { x: 0px; y: 453px; width: 110px; label: root.ai-busy ? "测试中…" : "测试连接"; hit => {root.action("test-ai");} }
+                    Btn { x: 204px; y: 453px; width: 88px; label: "取消"; hit => {root.action("dismiss");} }
+                    Btn { x: 302px; y: 453px; width: 102px; label: "保存设置"; primary: true; hit => {root.action("save-ai");} }
+                    if root.ai-busy: TouchArea { y: 0px; height: 410px; }
+                }
+                if root.panel == "help": Rectangle {
+                    x: 26px; y: 62px; width: 404px; height: 274px;
+                    for line[i] in ["快速定位全局搜索", "搜索标签，回车选择首项", "组合筛选多个标签", "上下翻页", "查看大图", "关闭弹窗、退出批量或重置筛选"]: Rectangle {
+                        y: i * 38px; height: 34px; background: #faf8f5; border-radius: 7px;
+                        Label { x: 12px; text: line; }
+                        Label { x: parent.width - 160px; width: 148px; color: #0f766e; horizontal-alignment: right; font-weight: 600; text: ["Ctrl + K", "# + 关键词", "依次点击标签", "PgUp / PgDn", "点击预览图", "Esc"][i]; }
+                    }
+                    Btn { x: 302px; y: 242px; width: 102px; label: "知道了"; primary: true; hit => {root.action("dismiss");} }
+                }
+                if root.panel == "confirm-ai" || root.panel == "confirm-batch": Rectangle {
+                    x: 26px; y: 60px; width: 404px; height: 210px;
+                    Label { x: 0px; y: 0px; height: 24px; text: (root.panel == "confirm-batch" ? "将 " + root.pending-count + " 张待识别图片预览" : "将图片预览") + "和图库全部 " + root.library-tag-count + " 个标签发送至以下服务"; }
+                    Rectangle { y: 32px; width: parent.width; height: 70px; border-radius: 9px; background: #f5f5f4;
+                        Label { x: 12px; y: 8px; height: 26px; width: parent.width - 24px; text: root.ai-url; font-weight: 600; }
+                        Label { x: 12px; y: 35px; height: 24px; width: parent.width - 24px; text: root.ai-model; color: #78716c; }
+                    }
+                    Label { x: 0px; y: 108px; height: 41px; width: parent.width; text: root.ai-status; color: #0f766e; wrap: word-wrap; }
+                    Btn { x: 0px; y: 165px; width: 92px; flat: true; label: "修改设置"; hit => {if !root.ai-busy {root.action("settings");}} }
+                    Btn { x: 204px; y: 165px; width: 88px; label: root.ai-busy ? "关闭" : "取消"; hit => {root.action("dismiss");} }
+                    Btn { x: 302px; y: 165px; width: 102px; label: root.ai-busy ? "识别中…" : "发送并识别"; primary: true; hit => {root.action(root.panel == "confirm-batch" ? "run-batch-ai" : "run-ai");} }
+                }
+                if root.panel == "advice": Rectangle {
+                    x: 26px; y: 60px; width: 404px; height: 264px;
+                    Label { x: 0px; y: 0px; height: 24px; text: "建议名称"; color: #78716c; }
+                    Label { x: 0px; y: 29px; height: 32px; width: 295px; text: root.ai-title; font-weight: 600; font-size: 15px; }
+                    if root.ai-title != "": Btn { x: 302px; y: 29px; width: 102px; label: "采用名称"; active: true; hit => {root.action("accept-ai");} }
+                    Label { x: 0px; y: 78px; height: 26px; text: root.import-count > 0 ? "建议标签 · 已勾选图库已有标签，可点击调整" : "建议标签 · 点击添加或移除"; color: #78716c; }
+                    for t[i] in root.ai-tags: Btn { x: mod(i,4) * 102px; y: 110px + floor(i / 4) * 38px; width: 96px; label: "#" + t.label; active: t.selected; hit => {root.tag-input = t.label;root.action("toggle-ai-tag");} }
+                    Label { x: 0px; y: 186px; width: 404px; height: 20px; text: root.keywords; color: #0f766e; }
+                    Btn { x: 302px; y: 221px; width: 102px; label: "返回编辑"; primary: true; hit => {root.action("dismiss");} }
+                }
+            }
+        }
+        if root.toast != "": Rectangle {
+            y: parent.height - 82px; width: note.preferred-width + 38px; height: 40px; background: #292524f5; border-radius: 10px;
+            note := Label { text: root.toast; horizontal-alignment: center; color: white; font-size: 13px; }
+        }
+    }
+    TouchArea {
+        x: parent.width - 10px; y: parent.height - 10px; width: 10px; height: 10px;
+        mouse-cursor: se-resize;
+        pointer-event(e) => { if e.kind == PointerEventKind.down { root.window-action("resize"); } }
+    }
+    forward-focus: keys;
+}
