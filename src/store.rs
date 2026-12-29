@@ -7,6 +7,7 @@ use std::{
 #[derive(Clone, Default, serde::Serialize, Deserialize)]
 #[serde(default)]
 struct Local {
+    skip_update_check: bool,
     added: Vec<Category>,
     names: HashMap<String, String>,
     removed: HashSet<String>,
@@ -146,6 +147,14 @@ impl Store {
         }
         let mut next = self.state.clone();
         next.qq_path = Some(path.to_owned());
+        self.commit(next)
+    }
+    pub fn check_on_start(&self) -> bool {
+        !self.state.skip_update_check
+    }
+    pub fn set_check_on_start(&mut self, enabled: bool) -> io::Result<()> {
+        let mut next = self.state.clone();
+        next.skip_update_check = !enabled;
         self.commit(next)
     }
     pub fn vision(&self) -> &vision::Config {

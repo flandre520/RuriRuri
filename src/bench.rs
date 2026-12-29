@@ -585,6 +585,24 @@ impl Suite {
                     assert_eq!(a.filter, vec![renamed]);
                     a.action(w, "escape");
                     assert!(w.get_panel().is_empty());
+                    // Exercise the dialog without contacting GitHub or installing anything.
+                    w.set_panel("updates".into());
+                    w.set_update_state("available".into());
+                    w.set_update_version("v0.4.0".into());
+                    w.set_update_message(update::summary(21_040_640).into());
+                    assert!(w.get_check_on_start());
+                    a.action(w, "toggle-update");
+                    assert!(!a.store.check_on_start());
+                    a.action(w, "toggle-update");
+                    if std::env::args().any(|arg| arg == "--snapshots") {
+                        snapshot(w, "update", 432, 280);
+                    }
+                    w.set_update_state("installing".into());
+                    a.action(w, "escape");
+                    assert_eq!(w.get_panel(), "updates");
+                    w.set_update_state("downloading".into());
+                    a.action(w, "escape");
+                    assert!(w.get_panel().is_empty());
                     slint::quit_event_loop().unwrap();
                 }
             }

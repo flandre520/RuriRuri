@@ -9,6 +9,7 @@ mod secrets;
 mod store;
 mod tag_manager;
 mod thumbs;
+mod update;
 mod vertex;
 mod vision;
 mod workshop;
@@ -179,6 +180,7 @@ struct App {
     queue: imports::Queue,
     qq: qq::Browser,
     ai: vision::Session,
+    updates: update::Session,
     loader: Loader,
     category: usize,
     filter: Vec<String>,
@@ -459,6 +461,7 @@ impl App {
         let _ = self.loader.requests.send(jobs);
     }
     fn poll(&mut self, w: &Gallery) {
+        self.updates.poll(w);
         self.poll_save(w);
         self.poll_ai(w);
         self.poll_batch(w);
@@ -720,10 +723,38 @@ impl App {
         w.set_panel("category".into());
     }
     fn action(&mut self, w: &Gallery, op: &str) {
-        if self.queue.saving.is_some() {
+        if self.queue.saving.is_some() || w.get_update_state() == "installing" {
+            return;
+        }
+        if w.get_panel() == "updates" {
+            match op {
+                "escape" | "dismiss" => self.updates.dismiss(w),
+                "check-update" => self.updates.check(w),
+                "install-update" => self.updates.download(w),
+                "toggle-update" => {
+                    if self
+                        .store
+                        .set_check_on_start(!w.get_check_on_start())
+                        .is_err()
+                    {
+                        self.flash(w, "无法保存启动检查设置");
+                    }
+                    w.set_check_on_start(self.store.check_on_start());
+                }
+                _ => {}
+            }
             return;
         }
         match op {
+            "updates"
+                if w.get_panel().is_empty()
+                    && !w.get_detail()
+                    && !w.get_zoom()
+                    && self.queue.drafts.is_empty()
+                    && self.queue.picker.is_none() =>
+            {
+                self.updates.open(w)
+            }
             "compose" => self.compose(w),
             "save" if w.get_creating() => self.save_template(w),
             "escape" | "dismiss" if w.get_panel() == "tag-manager" => {
@@ -996,6 +1027,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let test = args.iter().any(|s| s == "--benchmark");
     let empty = args.iter().any(|s| s == "--check-empty");
     let check = empty || args.iter().any(|s| s == "--check-ui");
+    let restarted = !check && !test && update::finish_restart();
     let root = PathBuf::from(std::env::var_os("APPDATA").ok_or("找不到 AppData")?).join("RuriRuri");
     let sandbox = if check {
         Some(tempfile::tempdir()?)
@@ -1039,7 +1071,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     workshop::setup(&ui);
     let guard = ui.as_weak();
     ui.window().on_close_requested(move || {
-        if guard.upgrade().is_some_and(|w| w.get_panel() == "saving") {
+        if guard
+            .upgrade()
+            .is_some_and(|w| w.get_panel() == "saving" || w.get_update_state() == "installing")
+        {
             slint::CloseRequestResponse::KeepWindowShown
         } else {
             slint::CloseRequestResponse::HideWindow
@@ -1052,6 +1087,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         queue: imports::Queue::default(),
         qq: Default::default(),
         ai: vision::Session::default(),
+        updates: update::Session::new(&ui)?,
         loader: Loader::new(),
         category: 0,
         filter: vec![],
@@ -1068,6 +1104,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         big_ready: false,
     };
     ui.set_automatic(a.store.vision().automatic());
+    ui.set_check_on_start(a.store.check_on_start());
+    if !test && !check && !restarted && a.store.check_on_start() {
+        a.updates.check(&ui);
+    }
     ui.set_cards(a.visible.clone().into());
     a.counts(&ui);
     let app = Rc::new(RefCell::new(a));
@@ -1141,7 +1181,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             "maximize" => w.window().set_maximized(!w.window().is_maximized()),
             "minimize" => w.window().set_minimized(true),
-            "quit" if w.get_panel() != "saving" => {
+            "quit" if w.get_panel() != "saving" && w.get_update_state() != "installing" => {
                 let _ = slint::quit_event_loop();
             }
             _ => {}

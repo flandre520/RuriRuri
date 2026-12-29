@@ -190,6 +190,12 @@ export component Gallery inherits Window {
     in property <bool> scanning;
     in property <string> match-info;
     in property <bool> automatic;
+    in property <bool> check-on-start;
+    in property <string> update-current;
+    in property <string> update-version;
+    in property <string> update-state;
+    in property <string> update-message;
+    in property <int> update-percent;
     in property <bool> has-advice;
     in property <string> auto-status;
     in-out property <int> provider;
@@ -307,7 +313,7 @@ export component Gallery inherits Window {
                 Segment { width: 127px; options: ["3列", "4列", "5列"]; selected: root.columns - 3;
                     pick(i) => { root.columns = i + 3; root.action("columns"); } }
                 Btn { width: 93px; active: root.batch; symbol: @image-url("../assets/ListChecks.svg"); label: root.batch ? "完成 (" + root.picked + ")" : "批量管理"; hit => { root.action("batch"); } }
-                Btn { width: 32px; flat: true; symbol: @image-url("../assets/Settings.svg"); hit => { root.action("settings"); } }
+                Btn { width: 32px; flat: true; active: root.automatic; symbol: @image-url("../assets/Settings.svg"); hit => { root.action("settings"); } }
                 Btn { width: 32px; flat: true; symbol: @image-url("../assets/Keyboard.svg"); hit => { root.action("help"); } }
                 Btn { width: 100px; symbol: @image-url("../assets/Upload.svg"); primary: true; label: "导入表情"; hit => { root.action("source"); } }
             }
@@ -359,8 +365,12 @@ export component Gallery inherits Window {
                 }
             }
             Rectangle { x: 16px; width: parent.width - 32px; y: parent.height - 44px; height: 1px; background: #e7e5e4; }
-            Rectangle { x: 19px; y: parent.height - 24px; width: 7px; height: 7px; border-radius: 4px; background: #14b8a6; }
-            Label { x: 33px; y: parent.height - 34px; height: 26px; text: root.automatic ? "独立版 · AI 自动识别" : "独立版 · 已就绪"; font-size: 11px; color: #57534e; }
+            Btn {
+                x: 12px; y: parent.height - 36px; height: 28px; width: parent.width - 106px;
+                active: root.update-version != ""; flat: true;
+                label: root.update-version != "" ? "更新至 " + root.update-version : "检查更新";
+                hit => { root.show-matches = false; root.action("updates"); }
+            }
             Label { x: parent.width - 103px; y: parent.height - 34px; width: 84px; height: 26px; text: root.total + " 个表情"; horizontal-alignment: right; font-size: 11px; color: #78716c; }
         }
         Rectangle {
@@ -798,7 +808,53 @@ export component Gallery inherits Window {
                 }
             }
         }
-        if root.panel != "" && root.panel != "qq" && root.panel != "saving" && root.panel != "tag-manager": Rectangle {
+        if root.panel == "updates": Rectangle {
+            background: #1c191774;
+            TouchArea {}
+            update-dialog := Rectangle {
+                width: 432px; height: 280px; border-radius: 16px; background: white;
+                private property <bool> busy: root.update-state == "installing";
+                private property <bool> downloading: root.update-state == "downloading";
+                private property <bool> available: root.update-state == "available";
+                Label { x: 26px; y: 20px; height: 28px; text: "检查更新"; font-weight: 700; font-size: 17px; color: #292524; }
+                if !update-dialog.busy: Btn { x: 374px; y: 18px; width: 32px; flat: true; symbol: @image-url("../assets/X.svg"); hit => { root.action("dismiss"); } }
+                Label { x: 26px; y: 51px; height: 20px; text: "RuriRuri  " + root.update-current; color: #78716c; }
+                Rectangle {
+                    x: 26px; y: 86px; width: 380px; height: 110px; border-radius: 10px;
+                    background: root.update-state == "error" ? #fff7ed : #f0fdfa;
+                    Label {
+                        x: 16px; y: 12px; width: 348px; height: 24px; font-size: 14px; font-weight: 700;
+                        color: root.update-state == "error" ? #b45309 : #0f766e;
+                        text: root.update-state == "error" ? "更新未完成" : root.update-state == "current" ? "已是最新版本" :
+                            update-dialog.available ? "发现新版本 " + root.update-version : update-dialog.downloading ?
+                            "正在下载 " + root.update-version + "  ·  " + root.update-percent + "%" :
+                            update-dialog.busy ? "正在安装 " + root.update-version : "正在检查更新";
+                    }
+                    Label { x: 16px; y: 42px; width: 348px; height: 60px; vertical-alignment: top; text: root.update-message; wrap: word-wrap; color: #57534e; }
+                    if update-dialog.downloading: Rectangle {
+                        x: 16px; y: 80px; width: 348px; height: 6px; border-radius: 3px; background: #ccfbf1;
+                        Rectangle { x: 0px; width: parent.width * root.update-percent / 100; border-radius: 3px; background: #0d9488; }
+                    }
+                }
+                if !update-dialog.busy: Rectangle {
+                    x: 26px; y: 221px; width: 145px; height: 32px;
+                    Rectangle {
+                        x: 0px; width: 16px; height: 16px; border-radius: 4px;
+                        border-width: 1px; border-color: root.check-on-start ? #0d9488 : #d6d3d1;
+                        background: root.check-on-start ? #0d9488 : white;
+                        if root.check-on-start: Icon { source: @image-url("../assets/Check.svg"); colorize: white; width: 13px; height: 13px; }
+                    }
+                    Label { x: 23px; text: "启动时检查更新"; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.action("toggle-update"); } }
+                }
+                if !update-dialog.busy: Btn {
+                    x: 292px; y: 220px; height: 34px; width: 114px; primary: !update-dialog.downloading;
+                    label: update-dialog.available ? "更新并重启" : update-dialog.downloading ? "取消下载" : root.update-state == "checking" ? "后台检查" : "重新检查";
+                    hit => { root.action(update-dialog.available ? "install-update" : update-dialog.downloading || root.update-state == "checking" ? "dismiss" : "check-update"); }
+                }
+            }
+        }
+        if root.panel != "" && root.panel != "qq" && root.panel != "saving" && root.panel != "tag-manager" && root.panel != "updates": Rectangle {
             background: #1c191774;
             TouchArea { clicked => {root.action("dismiss");} }
             Rectangle {
