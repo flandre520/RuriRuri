@@ -2,6 +2,8 @@
 
 RuriRuri 是一款使用 Rust 和 Slint 开发的 Windows x64 本地表情库。支持批量导入、图片查重、AI 识图、标签合并、梗图制作和一键复制。
 
+[观看新版介绍视频（哔哩哔哩）](https://www.bilibili.com/video/BV1jh2yzXEDG/)
+
 `main` 维护 Rust 桌面版。旧版 Electron 代码和离线网页预览构建保留在 `codex/legacy-electron` 分支。[旧版介绍视频](https://www.bilibili.com/video/BV1sHJR6LEg7)
 
 ## 运行
